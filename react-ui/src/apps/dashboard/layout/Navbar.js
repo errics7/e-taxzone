@@ -15,7 +15,8 @@ import {
   Divider,
   ListItemIcon,
   ListItemText,
-  Avatar
+  Avatar,
+  Tooltip
 } from '@mui/material';
 import { 
   ArrowDropDown, 
@@ -29,6 +30,7 @@ import {
 import AccountPopover from './AccountPopover';
 import { getAuthHeaders, HOST } from '../../../utils/host.config';
 import { useHistory } from 'react-router-dom/cjs/react-router-dom.min';
+import { useLocation } from 'react-router-dom';
 import LogoPolinema from "../../../assets/logopolinema.png";
 
 import {
@@ -60,6 +62,14 @@ const Navbar = () => {
   const [sptTypeAnchor, setSptTypeAnchor] = useState(null);
   const [accountSwitchAnchor, setAccountSwitchAnchor] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [ebupotOpen, setEbupotOpen] = useState(false);
+  const { pathname } = useLocation();
+  const ebupotActive = pathname.startsWith('/home/ebupot');
+  const goBppu = () => {
+    setEbupotOpen(false);
+    setMobileMenuOpen(false);
+    router.push('/home/ebupot/bppu/belum-terbit');
+  };
   const [availableAccounts, setAvailableAccounts] = useState([]);
   const [currentAccount, setCurrentAccount] = useState(null);
   
@@ -486,6 +496,51 @@ const Navbar = () => {
             ))}
           </Menu>
 
+          {/* E-Bupot — dropdown hover (desktop) */}
+          {!isMobile && (
+            <Box
+              sx={{ position: 'relative' }}
+              onMouseEnter={() => setEbupotOpen(true)}
+              onMouseLeave={() => setEbupotOpen(false)}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setEbupotOpen(false); }}
+              onKeyDown={(e) => { if (e.key === 'Escape') setEbupotOpen(false); }}
+            >
+              <Button
+                onClick={() => setEbupotOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={ebupotOpen}
+                endIcon={<ArrowDropDown />}
+                sx={{
+                  color: 'white',
+                  textTransform: 'none',
+                  fontSize: '0.85rem',
+                  borderBottom: ebupotActive ? '2px solid #FFA500' : '2px solid transparent',
+                  borderRadius: 0,
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
+                  '&:focus-visible': { outline: '2px solid #FFA500', outlineOffset: '-2px' }
+                }}
+              >
+                E-Bupot
+              </Button>
+              {ebupotOpen && (
+                <Box
+                  role="menu"
+                  sx={{
+                    position: 'absolute', top: '100%', left: 0, zIndex: 1300, minWidth: 200,
+                    bgcolor: 'white', borderRadius: 1, boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+                    border: '1px solid rgba(0,0,0,0.08)', py: 0.5
+                  }}
+                >
+                  <Tooltip title="Buat Bukti Pemotongan/Pemungutan Unifikasi Standar" placement="right" arrow>
+                    <MenuItem role="menuitem" onClick={goBppu} sx={{ py: 1.25, px: 2, fontSize: '0.9rem', color: '#1F2937', '&:hover': { bgcolor: '#F3F4F6' } }}>
+                      BPPU
+                    </MenuItem>
+                  </Tooltip>
+                </Box>
+              )}
+            </Box>
+          )}
+
           {/* SPT Button - Simple navigation without dropdown */}
           {!isMobile && (
             <Button
@@ -568,6 +623,20 @@ const Navbar = () => {
               </Button>
             )}
             
+            <Button
+              fullWidth
+              onClick={goBppu}
+              sx={{
+                color: 'white',
+                justifyContent: 'flex-start',
+                textTransform: 'none',
+                mb: 1,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
+              }}
+            >
+              E-Bupot › BPPU
+            </Button>
+
             <Button
               fullWidth
               onClick={() => router.push(currentSptType === 'company' ? '/home/spt-tahunan-badan-list' : '/home/spt-tahunan')}

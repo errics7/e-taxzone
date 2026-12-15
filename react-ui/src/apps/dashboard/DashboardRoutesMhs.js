@@ -34,6 +34,9 @@ const SPTBadanList = lazy(() => import("./mahasiswa/SPT/ListSptTahunanBadan"));
 const SPTOrangPribadi = lazy(() => import("./mahasiswa/SPT/SptTahunanOrangPribadi"));
 const SptTahunanBadanForm = lazy(() => import("./mahasiswa/SPT/SptTahunanBadan"));
 
+// E-Bupot Unifikasi (BPPU) — UI/UX frontend only (mock data)
+const EBupotLayout = lazy(() => import("./mahasiswa/EBupot/EBupotLayout"));
+
 
 // ----------------------------------------------------------------------
 
@@ -127,6 +130,9 @@ export default function DashboardRoutesMhs() {
 
             {/* Form detail badan */}
             <Route exact path="/home/spt-tahunan-badan" component={SptTahunanBadanForm} />
+
+            {/* E-Bupot Unifikasi (BPPU) */}
+            <Route path="/home/ebupot" component={EBupotLayout} />
 
             <Route path="/home/setting" component={MyAccount} />
             <Route path="/home/" render={(props) => <FRouter {...props} dataKelas={dataKelas} />} />
