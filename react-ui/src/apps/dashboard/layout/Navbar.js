@@ -44,6 +44,7 @@ import {
   selectCurrentSptLabel,
   selectHasMultipleSptTypes
 } from '../../../redux/sptSlice';
+import { MP_MENU_TOOLTIP } from '../mahasiswa/EBupot/mp/mpConstants';
 
 const Navbar = () => {
   const dispatch = useDispatch();
@@ -69,6 +70,11 @@ const Navbar = () => {
     setEbupotOpen(false);
     setMobileMenuOpen(false);
     router.push('/home/ebupot/bppu/belum-terbit');
+  };
+  const goMp = () => {
+    setEbupotOpen(false);
+    setMobileMenuOpen(false);
+    router.push('/home/ebupot/mp/belum-terbit');
   };
   const [availableAccounts, setAvailableAccounts] = useState([]);
   const [currentAccount, setCurrentAccount] = useState(null);
@@ -536,6 +542,11 @@ const Navbar = () => {
                       BPPU
                     </MenuItem>
                   </Tooltip>
+                  <Tooltip title={MP_MENU_TOOLTIP} placement="right" arrow>
+                    <MenuItem role="menuitem" onClick={goMp} sx={{ py: 1.25, px: 2, fontSize: '0.9rem', color: '#1F2937', '&:hover': { bgcolor: '#F3F4F6' } }}>
+                      Bukti Pemotongan Bulanan Pegawai Tetap
+                    </MenuItem>
+                  </Tooltip>
                 </Box>
               )}
             </Box>
@@ -635,6 +646,20 @@ const Navbar = () => {
               }}
             >
               E-Bupot › BPPU
+            </Button>
+
+            <Button
+              fullWidth
+              onClick={goMp}
+              sx={{
+                color: 'white',
+                justifyContent: 'flex-start',
+                textTransform: 'none',
+                mb: 1,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
+              }}
+            >
+              E-Bupot › Bukti Pemotongan Bulanan Pegawai Tetap
             </Button>
 
             <Button

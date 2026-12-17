@@ -6,12 +6,14 @@ import {
   Add, Delete, Verified, Monitor, UploadFile, PlaylistAddCheck, Refresh, Description,
   TableChart, PictureAsPdf, FilterList, ViewColumn, Close, ExpandMore, Cancel,
 } from "@mui/icons-material";
-import { COLUMNS, VARIANTS, STATUS_BY_VARIANT, BULAN, ROUTES, getTaxYearOptions } from "./bpuConstants";
-import { ebupotService, documentToRow } from "./ebupotService";
+import { STATUS_BY_VARIANT, BULAN, getTaxYearOptions, canIssue, canCancel } from "./bpuConstants";
 import AdvancedFilterPanel from "./AdvancedFilterPanel";
 import BpuDataTable from "./BpuDataTable";
 import { ConfirmDialog, ImportDialog, MonitoringDialog } from "./BpuDialogs";
-import { exportCsv, exportExcel, exportPdf } from "./exportUtils";
+import SignDocumentDialog from "./SignDocumentDialog";
+import { notifySuccess, notifyError } from "./notify";
+import { SIGN_MODE, SIGN_COPY } from "./bpuSignLogic";
+import { exportCsv, exportExcel, exportPdf, saveBlob } from "./exportUtils";
 import {
   BTN_PRIMARY, BTN_DANGER, BTN_SUCCESS, BTN_OUTLINE, BTN_TOOL, FOCUS, FIELD,
 } from "./ui";
@@ -27,20 +29,14 @@ const initialFilters = (saved) => {
   return base;
 };
 
-const CHIP_LABEL = {
-  masaBulan: "Masa Pajak (Bulan)",
-  masaTahun: "Masa Pajak (Tahun)",
-  nomor: "Nomor Pemotongan",
-  status: "Status",
-  ttd: "Status Tanda Tangan Elektronik",
-  nitku: "NITKU",
-  jenisPajak: "Jenis Pajak",
-};
 
 const info = (msg) => toast(msg, { icon: "ℹ️", duration: 4500 });
 
-export default function BpuListPage({ variant }) {
-  const cfg = VARIANTS[variant];
+/** profile (wajib): { service, toRow, columns, variants, routes, createLabel, exportPrefix, tableLabel, chipLabels }.
+ *  BPPU: bppu/bppuListProfile.js, MP: mp/mpListProfile.js. */
+export default function BpuListPage({ variant, profile }) {
+  const { service, toRow, columns: ALL_COLUMNS, variants, routes, createLabel, exportPrefix, tableLabel, chipLabels } = profile;
+  const cfg = variants[variant];
   const statusOptions = STATUS_BY_VARIANT[variant];
   const history = useHistory();
   const location = useLocation();
@@ -55,10 +51,14 @@ export default function BpuListPage({ variant }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState([]);
-  const [visibleKeys, setVisibleKeys] = useState(COLUMNS.map((c) => c.key));
+  const [visibleKeys, setVisibleKeys] = useState(ALL_COLUMNS.map((c) => c.key));
   const [colAnchor, setColAnchor] = useState(null);
   const [massAnchor, setMassAnchor] = useState(null);
-  const [confirm, setConfirm] = useState(null); // {type, ids}
+  const [confirm, setConfirm] = useState(null); // {type:"delete", ids}
+  const [sign, setSign] = useState(null); // {mode, ids} -> modal Sign Document
+  const lastSign = useRef(null); // pertahankan isi modal selama animasi tutup
+  if (sign) lastSign.current = sign;
+  const shownSign = sign || lastSign.current;
   const [importOpen, setImportOpen] = useState(false);
   const [monitorOpen, setMonitorOpen] = useState(false);
   const alive = useRef(true);
@@ -66,43 +66,44 @@ export default function BpuListPage({ variant }) {
   const reload = useCallback(async () => {
     setUiState("loading");
     try {
-      const docs = await ebupotService.listDocuments(variant);
+      const docs = await service.listDocuments(variant);
       if (!alive.current) return;
-      const rows = docs.map(documentToRow);
+      const rows = docs.map(toRow);
       setSource(rows);
       setSelected((sel) => sel.filter((id) => rows.some((r) => r.id === id)));
       setUiState("ready");
     } catch (e) {
       if (alive.current) setUiState("error");
     }
-  }, [variant]);
+  }, [variant, service, toRow]);
 
   useEffect(() => {
     alive.current = true;
     reload();
-    ebupotService.getNitkuOptions().then((r) => alive.current && setNitkuOptions(r.items || [])).catch(() => {});
+    service.getNitkuOptions().then((r) => alive.current && setNitkuOptions(r.items || [])).catch(() => {});
     return () => { alive.current = false; };
-  }, [reload]);
+  }, [reload, service]);
 
   const dynamicOptions = useMemo(() => {
     const uniq = (k) => [...new Set(source.map((r) => r[k]).filter((v) => v && v !== "-"))].sort();
     return { nitku: uniq("nitku"), jenisPajak: uniq("jenisPajak") };
   }, [source]);
 
-  const columns = COLUMNS.filter((c) => visibleKeys.includes(c.key));
+  const columns = ALL_COLUMNS.filter((c) => visibleKeys.includes(c.key));
 
   const filtered = useMemo(() => {
     let rows = source.filter((r) =>
       Object.entries(filters).every(([k, v]) => {
         if (!v) return true;
-        if (k === "nomor") return r.nomor.toLowerCase().includes(v.toLowerCase());
+        const col = ALL_COLUMNS.find((c) => c.key === k);
+        if (col && col.type === "text") return String(r[k]).toLowerCase().includes(v.toLowerCase());
         // Konsep yang Masa Pajaknya belum diisi tetap tampil agar tidak "hilang" dari daftar.
         if ((k === "masaBulan" || k === "masaTahun") && r[k] === "-") return true;
         return String(r[k]) === v;
       })
     );
     if (sort.key && sort.dir) {
-      const col = COLUMNS.find((c) => c.key === sort.key);
+      const col = ALL_COLUMNS.find((c) => c.key === sort.key);
       const val = (r) => (col.sort === "bulan" ? BULAN.indexOf(r[col.key]) : r[col.key]);
       rows = [...rows].sort((a, b) => {
         const x = val(a), y = val(b);
@@ -111,7 +112,7 @@ export default function BpuListPage({ variant }) {
       });
     }
     return rows;
-  }, [source, filters, sort]);
+  }, [source, filters, sort, ALL_COLUMNS]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -146,7 +147,7 @@ export default function BpuListPage({ variant }) {
 
   const doExport = (kind) => {
     if (filtered.length === 0) { toast.error("Tidak ada data untuk diekspor."); return; }
-    const name = `ebupot-bppu-${variant}`;
+    const name = `${exportPrefix}-${variant}`;
     try {
       if (kind === "csv") exportCsv(filtered, columns, name);
       if (kind === "xlsx") exportExcel(filtered, columns, name);
@@ -158,16 +159,48 @@ export default function BpuListPage({ variant }) {
   };
 
   const runConfirm = () => {
-    const { type, ids } = confirm;
+    const { ids } = confirm;
     setConfirm(null);
-    if (type === "delete") {
-      ebupotService.removeDocuments(ids)
-        .then(() => { setSelected((s) => s.filter((id) => !ids.includes(id))); toast.success(`${ids.length} dokumen dihapus.`); return reload(); })
-        .catch(() => toast.error("Penghapusan gagal. Silakan coba lagi."));
-    } else if (type === "issue") {
-      info("Penerbitan dan tanda tangan elektronik belum diimplementasikan pada tahap ini. Data tidak berubah.");
-    } else if (type === "cancel") {
-      info("Pembatalan dokumen diterbitkan belum diimplementasikan pada tahap ini. Data tidak berubah.");
+    service.removeDocuments(ids)
+      .then(() => { setSelected((s) => s.filter((id) => !ids.includes(id))); toast.success(`${ids.length} dokumen dihapus.`); return reload(); })
+      .catch((e) => notifyError("Penghapusan gagal.", e));
+  };
+
+  // Terbitkan / Cancel: periksa status dulu, lalu buka modal Sign Document.
+  const startSign = (mode) => {
+    const rows = source.filter((r) => selected.includes(r.id));
+    const allowed = mode === SIGN_MODE.ISSUE ? canIssue : canCancel;
+    const bad = rows.filter((r) => !allowed(r.status));
+    if (rows.length === 0) return;
+    if (bad.length) {
+      toast.error(mode === SIGN_MODE.ISSUE
+        ? `${bad.length} dokumen berstatus ${[...new Set(bad.map((r) => r.status))].join("/")}. Hanya dokumen Siap Ditandatangani yang dapat diterbitkan.`
+        : `${bad.length} dokumen tidak dapat dibatalkan karena statusnya ${[...new Set(bad.map((r) => r.status))].join("/")}.`);
+      return;
+    }
+    setSign({ mode, ids: rows.map((r) => r.id) });
+  };
+
+  // Resolve hanya bila backend sukses; bila gagal, error dilempar ke modal dan status TIDAK berubah.
+  const confirmSign = async (signature) => {
+    const { mode, ids } = sign;
+    if (mode === SIGN_MODE.ISSUE) await service.issue(ids, signature);
+    else await service.cancel(ids, signature);
+    setSign(null);
+    setSelected([]);
+    notifySuccess(SIGN_COPY[mode].success);
+    reload();
+  };
+
+  const doDownload = async (ids) => {
+    for (const id of ids) {
+      try {
+        const { blob, filename } = await service.download(id);
+        saveBlob(blob, filename || `bukti-potong-${id}.pdf`);
+      } catch (e) {
+        notifyError("Unduh dokumen gagal.", e);
+        return;
+      }
     }
   };
 
@@ -182,24 +215,6 @@ export default function BpuListPage({ variant }) {
     delete: {
       title: "Hapus dokumen?", tone: "danger", label: "Hapus",
       body: (n) => <p>{n} dokumen konsep akan dihapus dari daftar Belum Terbit. Tindakan ini tidak dapat dibatalkan.</p>,
-    },
-    issue: {
-      title: "Terbitkan dokumen?", tone: "success", label: "Lanjutkan",
-      body: (n) => (
-        <>
-          <p>{n} dokumen dipilih untuk diterbitkan.</p>
-          <p className="text-gray-500">Simulasi UI: proses penandatanganan elektronik dan penerbitan nomor bukti potong belum diimplementasikan.</p>
-        </>
-      ),
-    },
-    cancel: {
-      title: "Batalkan dokumen?", tone: "danger", label: "Lanjutkan",
-      body: (n) => (
-        <>
-          <p>{n} dokumen diterbitkan dipilih untuk dibatalkan.</p>
-          <p className="text-gray-500">Simulasi UI: pembatalan dan penandatanganan belum diimplementasikan.</p>
-        </>
-      ),
     },
   };
   const cc = confirm ? confirmCopy[confirm.type] : null;
@@ -223,14 +238,14 @@ export default function BpuListPage({ variant }) {
         {variant === "belum-terbit" && (
           <>
             <button type="button" className={BTN_PRIMARY}
-              onClick={() => history.push(ROUTES.create)}>
-              <Add fontSize="small" /> Buat eBupot BPU
+              onClick={() => history.push(routes.create)}>
+              <Add fontSize="small" /> {createLabel}
             </button>
             <button type="button" className={BTN_DANGER} disabled={!hasSel} onClick={() => ask("delete")}
               title={hasSel ? "Hapus dokumen terpilih" : "Pilih dokumen terlebih dahulu"}>
               <Delete fontSize="small" /> Hapus
             </button>
-            <button type="button" className={BTN_SUCCESS} disabled={!hasSel} onClick={() => ask("issue")}
+            <button type="button" className={BTN_SUCCESS} disabled={!hasSel} onClick={() => startSign(SIGN_MODE.ISSUE)}
               title={hasSel ? "Terbitkan dokumen terpilih" : "Pilih dokumen terlebih dahulu"}>
               <Verified fontSize="small" /> Terbitkan
             </button>
@@ -244,7 +259,7 @@ export default function BpuListPage({ variant }) {
               <PlaylistAddCheck fontSize="small" /> Proses Massal <ExpandMore fontSize="small" />
             </button>
             <Menu anchorEl={massAnchor} open={Boolean(massAnchor)} onClose={() => setMassAnchor(null)}>
-              <MenuItem disabled={!hasSel} onClick={() => { setMassAnchor(null); ask("issue"); }}>Terbitkan Massal</MenuItem>
+              <MenuItem disabled={!hasSel} onClick={() => { setMassAnchor(null); startSign(SIGN_MODE.ISSUE); }}>Terbitkan Massal</MenuItem>
               <MenuItem disabled={!hasSel} onClick={() => { setMassAnchor(null); ask("delete"); }}>Hapus Massal</MenuItem>
               {!hasSel && <li className="px-4 py-2 text-xs text-gray-500 list-none">Pilih dokumen untuk mengaktifkan menu ini.</li>}
             </Menu>
@@ -252,14 +267,14 @@ export default function BpuListPage({ variant }) {
         )}
         {variant === "diterbitkan" && (
           <>
-            <button type="button" className={BTN_OUTLINE} disabled={!hasSel} onClick={() => ask("cancel")}
-              title={hasSel ? "Batalkan dokumen terpilih" : "Pilih dokumen terlebih dahulu"}>
-              <Cancel fontSize="small" /> Batalkan
+            <button type="button" className={BTN_DANGER} disabled={!hasSel} onClick={() => startSign(SIGN_MODE.CANCEL)}
+              title={hasSel ? "Cancel dokumen terpilih" : "Pilih dokumen terlebih dahulu"}>
+              <Cancel fontSize="small" /> Cancel
             </button>
             <button type="button" className={BTN_OUTLINE} disabled={!hasSel}
-              title={hasSel ? "Unduh dokumen terpilih" : "Pilih dokumen terlebih dahulu"}
-              onClick={() => info("Unduh dokumen menunggu integrasi backend.")}>
-              <Description fontSize="small" /> Unduh
+              title={hasSel ? "Download dokumen terpilih" : "Pilih dokumen terlebih dahulu"}
+              onClick={() => doDownload(selected)}>
+              <Description fontSize="small" /> Download
             </button>
             <button type="button" className={BTN_OUTLINE} onClick={() => setMonitorOpen(true)}>
               <Monitor fontSize="small" /> Monitoring
@@ -286,8 +301,8 @@ export default function BpuListPage({ variant }) {
         {chips.length === 0 && <span className="text-sm text-gray-400">Tidak ada</span>}
         {chips.map(([k, v]) => (
           <span key={k} className="inline-flex items-center gap-1 bg-blue-50 text-blue-900 border border-blue-200 rounded-full pl-3 pr-1 py-0.5 text-sm">
-            {CHIP_LABEL[k]}: {chipValue(k, v)}
-            <button type="button" aria-label={`Hapus filter ${CHIP_LABEL[k]}`} onClick={() => changeFilter(k, "")}
+            {chipLabels[k]}: {chipValue(k, v)}
+            <button type="button" aria-label={`Hapus filter ${chipLabels[k]}`} onClick={() => changeFilter(k, "")}
               className={`p-0.5 rounded-full hover:bg-blue-100 ${FOCUS}`}>
               <Close sx={{ fontSize: 14 }} />
             </button>
@@ -320,25 +335,25 @@ export default function BpuListPage({ variant }) {
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>
         <fieldset className="p-4 min-w-[300px]">
           <legend className="text-sm font-semibold text-blue-900 mb-2">Tampilkan kolom</legend>
-          {COLUMNS.map((c) => {
+          {ALL_COLUMNS.map((c) => {
             const on = visibleKeys.includes(c.key);
             return (
               <label key={c.key} className="flex items-center gap-2 py-1 text-sm cursor-pointer">
                 <input type="checkbox" checked={on} className={`w-4 h-4 ${FOCUS}`}
                   disabled={on && visibleKeys.length === 1}
-                  onChange={() => setVisibleKeys((k) => (on ? k.filter((x) => x !== c.key) : COLUMNS.map((x) => x.key).filter((x) => x === c.key || k.includes(x))))} />
+                  onChange={() => setVisibleKeys((k) => (on ? k.filter((x) => x !== c.key) : ALL_COLUMNS.map((x) => x.key).filter((x) => x === c.key || k.includes(x))))} />
                 {c.label}
               </label>
             );
           })}
           <button type="button" className={`mt-2 text-sm text-blue-700 hover:underline rounded ${FOCUS}`}
-            onClick={() => setVisibleKeys(COLUMNS.map((c) => c.key))}>Tampilkan semua</button>
+            onClick={() => setVisibleKeys(ALL_COLUMNS.map((c) => c.key))}>Tampilkan semua</button>
         </fieldset>
       </Popover>
 
       {/* Tabel */}
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm" aria-busy={busy}>
-        <BpuDataTable
+        <BpuDataTable label={tableLabel}
           variant={variant}
           columns={columns}
           rows={pageRows}
@@ -355,9 +370,10 @@ export default function BpuListPage({ variant }) {
           statusOptions={statusOptions}
           emptyText={cfg.emptyText}
           dynamicOptions={dynamicOptions}
-          onDetail={(row) => history.push(ROUTES.view(row.id))}
-          onEdit={(row) => history.push(ROUTES.edit(row.id))}
-          onDownload={() => info("Unduh dokumen menunggu integrasi backend.")}
+          onDetail={(row) => history.push(routes.view(row.id))}
+          onEdit={(row) => history.push(routes.edit(row.id))}
+          onAmend={(row) => history.push(routes.amend(row.id))}
+          onDownload={(row) => doDownload([row.id])}
           onRetry={retry}
           skeletonRows={Math.min(pageSize, 6)}
         />
@@ -392,13 +408,15 @@ export default function BpuListPage({ variant }) {
         </div>
       </div>
 
-      <p className="mt-3 text-xs text-gray-500">Data dokumen belum terhubung dengan backend. Dokumen yang Anda simpan sementara hanya tersimpan pada sesi browser ini.</p>
+      <p className="mt-3 text-xs text-gray-500">Data dokumen belum terhubung dengan backend. Konsep yang Anda simpan hanya ada di memori halaman ini dan hilang saat halaman dimuat ulang.</p>
 
       {/* Dialog */}
       <ConfirmDialog open={Boolean(confirm)} title={cc?.title} tone={cc?.tone} confirmLabel={cc?.label}
         onConfirm={runConfirm} onClose={() => setConfirm(null)}>
         {cc && cc.body(confirm.ids.length)}
       </ConfirmDialog>
+      <SignDocumentDialog open={Boolean(sign)} mode={shownSign?.mode} count={shownSign?.ids.length || 0}
+        onConfirm={confirmSign} onClose={() => setSign(null)} service={service} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)}
         onSubmit={(file) => { setImportOpen(false); info(`Berkas "${file.name}" dipilih. Pemrosesan impor belum diimplementasikan pada tahap ini.`); }} />
       <MonitoringDialog open={monitorOpen} onClose={() => setMonitorOpen(false)} />

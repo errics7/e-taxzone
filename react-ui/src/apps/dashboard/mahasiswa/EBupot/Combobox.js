@@ -6,7 +6,7 @@ import { FIELD } from "./ui";
 /**
  * Dropdown aksesibel (pola ARIA combobox/listbox) dengan opsi pencarian,
  * opsi disabled yang tetap tampil + tooltip, dan keadaan kosong/loading.
- * option: { value, label, disabled?, tooltip? }
+ * option: { value, label, disabled?, tooltip?, keywords? }  (keywords = teks tambahan yang ikut dicari, mis. kode)
  */
 export default function Combobox({
   id, value, valueLabel, options, onChange, searchable = false, disabled = false, readOnly = false,
@@ -22,7 +22,7 @@ export default function Combobox({
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+    return q ? options.filter((o) => o.label.toLowerCase().includes(q) || (o.keywords || "").toLowerCase().includes(q)) : options;
   }, [options, query]);
 
   const enabledIdx = (list) => list.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
@@ -58,7 +58,7 @@ export default function Combobox({
     else if (e.key === "ArrowUp") { e.preventDefault(); if (!open) setOpen(true); else move(-1); }
     else if (e.key === "Enter") { if (open) { e.preventDefault(); choose(visible[active]); } else if (!searchable) { e.preventDefault(); setOpen(true); } }
     else if (e.key === " " && !searchable) { e.preventDefault(); if (open) choose(visible[active]); else setOpen(true); }
-    else if (e.key === "Escape") { if (open) { e.preventDefault(); close(); } }
+    else if (e.key === "Escape") { if (open) { e.preventDefault(); e.stopPropagation(); close(); } } // Escape menutup dropdown saja, bukan dialog induk
     else if (e.key === "Tab") close();
   };
 

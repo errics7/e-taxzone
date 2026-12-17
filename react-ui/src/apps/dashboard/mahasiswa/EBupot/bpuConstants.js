@@ -96,8 +96,31 @@ export const ROUTES = {
   create: "/home/ebupot/bppu/formulir/baru",
   view: (id) => `/home/ebupot/bppu/formulir/${id}`,
   edit: (id) => `/home/ebupot/bppu/formulir/${id}/ubah`,
+  amend: (id) => `/home/ebupot/bppu/formulir/${id}/ganti`,
 };
 
 /** Hak ubah per status — KEPUTUSAN: perlu dikonfirmasi dengan ketentuan backend/Coretax. */
 export const EDITABLE_STATUS = [STATUS.DRAFT, STATUS.READY];
 export const canEdit = (status) => EDITABLE_STATUS.includes(status);
+
+/**
+ * Aksi siklus dokumen per status. Pengelompokan mengikuti halaman (Diterbitkan = Normal/Pengganti).
+ * KEPUTUSAN: apakah dokumen berstatus "Pengganti" boleh di-Amend/Cancel lagi perlu dikonfirmasi.
+ */
+export const canIssue = (status) => status === STATUS.READY;
+/**
+ * Amend hanya 1x (konfirmasi pengguna): hanya dokumen berstatus Normal yang belum pernah diganti.
+ * - Dokumen pengganti (status Pengganti) tidak dapat diganti lagi.
+ * - Dokumen asli yang sudah diganti ditandai backend lewat `replacedById` (USULAN nama field; perlu disepakati dengan backend).
+ * Mengembalikan alasan penolakan, atau null bila boleh. Menerima dokumen/baris: { status, replacedById }.
+ */
+export const getAmendBlock = (doc) => {
+  if (!doc) return "Dokumen tidak ditemukan.";
+  if (doc.status === STATUS.REPLACEMENT) return "Dokumen pengganti tidak dapat diganti lagi. Amend hanya dapat dilakukan 1 kali.";
+  if (doc.status !== STATUS.NORMAL) return "Hanya dokumen berstatus Normal yang dapat diganti.";
+  if (doc.replacedById) return "Dokumen ini sudah pernah diganti. Amend hanya dapat dilakukan 1 kali.";
+  return null;
+};
+export const canAmend = (doc) => getAmendBlock(doc) === null;
+export const canCancel = (status) => status === STATUS.NORMAL || status === STATUS.REPLACEMENT;
+export const canDownload = (status) => status === STATUS.NORMAL || status === STATUS.REPLACEMENT;

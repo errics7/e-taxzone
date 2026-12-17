@@ -1,13 +1,17 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Route, Switch, Redirect, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { ExpandMore, ChevronRight, Menu as MenuIcon, Close } from "@mui/icons-material";
+import { Tooltip } from "@mui/material";
+import { ExpandMore, Menu as MenuIcon, Close } from "@mui/icons-material";
 import { selectTaxpayerData } from "../../../../redux/sptSlice";
-import BpuFormPage from "./BpuFormPage";
-import BpuBelumTerbit from "./BpuBelumTerbit";
-import BpuDiterbitkan from "./BpuDiterbitkan";
-import BpuTidakValid from "./BpuTidakValid";
+import BpuFormPage from "./bppu/BpuFormPage";
+import BpuBelumTerbit from "./bppu/BpuBelumTerbit";
+import BpuDiterbitkan from "./bppu/BpuDiterbitkan";
+import BpuTidakValid from "./bppu/BpuTidakValid";
 import BuktiPotongSaya from "./BuktiPotongSaya";
+import MpFormPage from "./mp/MpFormPage";
+import { MpBelumTerbit, MpDiterbitkan, MpTidakValid } from "./mp/MpListPages";
+import { MP_ROOT, MP_MENU_LABEL, MP_MENU_TOOLTIP } from "./mp/mpConstants";
 import { FOCUS } from "./ui";
 
 const ROOT = "/home/ebupot";
@@ -17,12 +21,54 @@ const itemCls = (active, indent) =>
     active ? "bg-gray-200 text-gray-900 font-medium border-yellow-400" : "border-transparent text-gray-600 hover:text-gray-800 hover:bg-gray-100"
   }`;
 
-function Sidebar({ onNavigate }) {
+const BPPU_LINKS = [["belum-terbit", "Belum Terbit"], ["diterbitkan", "Diterbitkan"], ["tidak-valid", "Tidak Valid"]];
+
+/** Accordion submenu (dipakai BPPU dan MP). Animasi: grid-template-rows 0fr <-> 1fr; tertutup = invisible + tabIndex -1. */
+function SidebarGroup({ label, ariaLabel, tooltip, root, links, open, onToggle, panelId, inArea, pathname, onNavigate }) {
+  const header = (
+    <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId}
+      data-active={inArea ? "true" : "false"}
+      className={`w-full flex items-center justify-between gap-2 text-sm px-3 py-2 rounded border-l-4 text-left transition-colors ${FOCUS} ${
+        inArea ? "border-yellow-400 text-gray-900 font-medium bg-gray-50" : "border-transparent text-gray-600 hover:text-gray-800 hover:bg-gray-100"
+      }`}>
+      <span>{label}</span>
+      <ExpandMore fontSize="small" className={`shrink-0 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-0" : "-rotate-90"}`} />
+    </button>
+  );
+  return (
+    <>
+      {tooltip ? <Tooltip title={tooltip} placement="right" arrow enterDelay={300} describeChild>{header}</Tooltip> : header}
+      <div id={panelId} role="group" aria-label={ariaLabel || label}
+        className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className={`min-h-0 overflow-hidden ${open ? "" : "invisible"}`} style={{ transition: open ? "none" : "visibility 0s linear 200ms" }}>
+          <div className="space-y-1 pt-1">
+            {links.map(([slug, text]) => {
+              const to = `${root}/${slug}`;
+              const active = pathname === to || (slug === "belum-terbit" && pathname.startsWith(`${root}/formulir`));
+              return (
+                <NavLink key={slug} to={to} onClick={onNavigate} className={itemCls(active, true)} isActive={() => active} tabIndex={open ? 0 : -1}>
+                  {text}
+                </NavLink>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Dua state yang sengaja dipisah:
+ *  - menu AKTIF   : diturunkan dari URL (pathname) -> `active` / `inBppu`.
+ *  - accordion    : `bppuOpen`, milik EBupotLayout (diangkat ke atas agar tidak ter-reset
+ *                   ketika drawer mobile dibuka/ditutup). Tidak pernah dipaksa terbuka oleh URL.
+ */
+function Sidebar({ onNavigate, bppuOpen, onToggleBppu, mpOpen, onToggleMp, panelId = "sidebar-bppu" }) {
   const { pathname } = useLocation();
   const taxpayer = useSelector(selectTaxpayerData);
   const inBppu = pathname.startsWith(`${ROOT}/bppu`);
-  const [bppuOpen, setBppuOpen] = useState(true);
-  const open = bppuOpen || inBppu;
+  const inMp = pathname.startsWith(MP_ROOT);
 
   return (
     <div className="p-4">
@@ -41,31 +87,34 @@ function Sidebar({ onNavigate }) {
           Bukti Potong Saya
         </NavLink>
 
-        <button type="button" onClick={() => setBppuOpen((o) => !o)} aria-expanded={open} aria-controls="sidebar-bppu"
-          className={`w-full flex items-center justify-between text-sm px-3 py-2 rounded border-l-4 border-transparent text-left ${FOCUS} ${inBppu ? "text-gray-900 font-medium" : "text-gray-600 hover:text-gray-800 hover:bg-gray-100"}`}>
-          <span>BPPU</span>
-          {open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
-        </button>
-        {open && (
-          <div id="sidebar-bppu" className="space-y-1">
-            {[["belum-terbit", "Belum Terbit"], ["diterbitkan", "Diterbitkan"], ["tidak-valid", "Tidak Valid"]].map(([slug, label]) => {
-              const to = `${ROOT}/bppu/${slug}`;
-              const active = pathname === to || (slug === "belum-terbit" && pathname.startsWith(`${ROOT}/bppu/formulir`));
-              return (
-                <NavLink key={slug} to={to} onClick={onNavigate} className={itemCls(active, true)} isActive={() => active}>
-                  {label}
-                </NavLink>
-              );
-            })}
-          </div>
-        )}
+        <SidebarGroup label="BPPU" root={`${ROOT}/bppu`} links={BPPU_LINKS} open={bppuOpen} onToggle={onToggleBppu} panelId={panelId}
+          inArea={inBppu} pathname={pathname} onNavigate={onNavigate} />
+        <SidebarGroup label={MP_MENU_LABEL} ariaLabel="MP" tooltip={MP_MENU_TOOLTIP} root={MP_ROOT} links={BPPU_LINKS} open={mpOpen} onToggle={onToggleMp}
+          panelId={`${panelId.replace("bppu", "mp")}`} inArea={inMp} pathname={pathname} onNavigate={onNavigate} />
       </nav>
     </div>
   );
 }
 
+function useAccordion(inArea) {
+  const [open, setOpen] = useState(true);
+  const was = useRef(inArea);
+  useEffect(() => {
+    if (inArea && !was.current) setOpen(true);
+    was.current = inArea;
+  }, [inArea]);
+  return [open, () => setOpen((o) => !o)];
+}
+
 export default function EBupotLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { pathname } = useLocation();
+  const inBppu = pathname.startsWith(`${ROOT}/bppu`);
+  const inMp = pathname.startsWith(MP_ROOT);
+  // Dua accordion terpisah (BPPU, MP), masing-masing awalnya terbuka. Setelahnya HANYA diubah klik pengguna,
+  // kecuali saat pengguna baru masuk ke areanya dari luar (mis. lewat navbar) -> dibuka satu kali.
+  const [bppuOpen, toggleBppu] = useAccordion(inBppu);
+  const [mpOpen, toggleMp] = useAccordion(inMp);
 
   return (
     <>
@@ -73,14 +122,14 @@ export default function EBupotLayout() {
         <div className="flex flex-1 min-w-0">
           {/* Sidebar desktop */}
           <aside className="hidden lg:block w-64 shrink-0 bg-white border-r border-gray-200">
-            <Sidebar />
+            <Sidebar bppuOpen={bppuOpen} onToggleBppu={toggleBppu} mpOpen={mpOpen} onToggleMp={toggleMp} />
           </aside>
 
           {/* Sidebar mobile (drawer sederhana) */}
           {mobileOpen && (
             <div className="lg:hidden fixed inset-0 z-40 flex">
               <div className="w-64 bg-white border-r border-gray-200 overflow-y-auto shadow-xl">
-                <Sidebar onNavigate={() => setMobileOpen(false)} />
+                <Sidebar onNavigate={() => setMobileOpen(false)} bppuOpen={bppuOpen} onToggleBppu={toggleBppu} mpOpen={mpOpen} onToggleMp={toggleMp} panelId="sidebar-bppu-mobile" />
               </div>
               <button type="button" aria-label="Tutup menu" className="flex-1 bg-black/40" onClick={() => setMobileOpen(false)} />
             </div>
@@ -98,10 +147,19 @@ export default function EBupotLayout() {
               <Route exact path={`${ROOT}/bppu`} render={() => <Redirect to={`${ROOT}/bppu/belum-terbit`} />} />
               <Route exact path={`${ROOT}/bppu/formulir/baru`} render={() => <BpuFormPage mode="create" />} />
               <Route exact path={`${ROOT}/bppu/formulir/:id/ubah`} render={() => <BpuFormPage key="edit" mode="edit" />} />
+              <Route exact path={`${ROOT}/bppu/formulir/:id/ganti`} render={() => <BpuFormPage key="amend" mode="amend" />} />
               <Route exact path={`${ROOT}/bppu/formulir/:id`} render={() => <BpuFormPage key="view" mode="view" />} />
               <Route exact path={`${ROOT}/bppu/belum-terbit`} component={BpuBelumTerbit} />
               <Route exact path={`${ROOT}/bppu/diterbitkan`} component={BpuDiterbitkan} />
               <Route exact path={`${ROOT}/bppu/tidak-valid`} component={BpuTidakValid} />
+              <Route exact path={MP_ROOT} render={() => <Redirect to={`${MP_ROOT}/belum-terbit`} />} />
+              <Route exact path={`${MP_ROOT}/formulir/baru`} render={() => <MpFormPage mode="create" />} />
+              <Route exact path={`${MP_ROOT}/formulir/:id/ubah`} render={() => <MpFormPage key="edit" mode="edit" />} />
+              <Route exact path={`${MP_ROOT}/formulir/:id/ganti`} render={() => <MpFormPage key="amend" mode="amend" />} />
+              <Route exact path={`${MP_ROOT}/formulir/:id`} render={() => <MpFormPage key="view" mode="view" />} />
+              <Route exact path={`${MP_ROOT}/belum-terbit`} component={MpBelumTerbit} />
+              <Route exact path={`${MP_ROOT}/diterbitkan`} component={MpDiterbitkan} />
+              <Route exact path={`${MP_ROOT}/tidak-valid`} component={MpTidakValid} />
               <Route exact path={`${ROOT}/bukti-potong-saya`} component={BuktiPotongSaya} />
               <Route path="*" render={() => <Redirect to={`${ROOT}/bppu/belum-terbit`} />} />
             </Switch>

@@ -3,7 +3,15 @@
  * Logika murni formulir BPPU (tanpa React, tanpa jaringan) — mudah diuji dan
  * dipindahkan ke backend. Tidak berisi data master (objek pajak, tarif, KAP).
  */
-import { FACILITY } from "./bpuConstants";
+import { FACILITY } from "../bpuConstants";
+import {
+  MAX_DPP_DIGITS, MAX_TARIF_DECIMALS, toIsoLocal, todayIso, formatDateId, sanitizeDigits, parseRupiah, formatRupiah, sanitizePercentText, parsePercent, formatPercent,
+} from "../formatUtils";
+
+// Diekspor ulang agar kode/tes BPPU yang sudah ada tetap berjalan.
+export {
+  MAX_DPP_DIGITS, MAX_TARIF_DECIMALS, toIsoLocal, todayIso, formatDateId, sanitizeDigits, parseRupiah, formatRupiah, sanitizePercentText, parsePercent, formatPercent,
+};
 
 /**
  * Aturan pembulatan Pajak Penghasilan.
@@ -11,9 +19,6 @@ import { FACILITY } from "./bpuConstants";
  * 'none' = tidak dibulatkan. Ganti ke 'round' | 'floor' | 'ceil' setelah dikonfirmasi.
  */
 export const ROUNDING_RULE = "none";
-
-export const MAX_DPP_DIGITS = 15;
-export const MAX_TARIF_DECIMALS = 4; // KEPUTUSAN: manual tidak menyebut batas desimal tarif
 
 export const emptyForm = () => ({
   masaPajak: null, // 1..12
@@ -23,6 +28,7 @@ export const emptyForm = () => ({
   nama: "",
   nitkuPenerima: "", // diisi backend nanti
   fasilitas: "",
+  tarifUnavailable: false, // Tanpa Fasilitas + master belum punya tarif terverifikasi
   namaObjekPajakId: "",
   namaObjekPajak: "",
   jenisPajak: "",
@@ -37,41 +43,6 @@ export const emptyForm = () => ({
   tanggalDokumen: "", // YYYY-MM-DD (tanggal lokal)
   nitkuDokumen: "", // diisi backend nanti
 });
-
-/* ---------- tanggal ---------- */
-export const toIsoLocal = (d) => {
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-export const todayIso = (now = new Date()) => toIsoLocal(now);
-export const formatDateId = (iso) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return "";
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
-};
-
-/* ---------- angka ---------- */
-export const sanitizeDigits = (text) => String(text ?? "").replace(/\D/g, "").slice(0, MAX_DPP_DIGITS);
-export const parseRupiah = (text) => {
-  const digits = sanitizeDigits(text).replace(/^0+(?=\d)/, "");
-  return digits === "" ? null : Number(digits);
-};
-export const formatRupiah = (n) => (n === null || n === undefined || Number.isNaN(n) ? "" : new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(n));
-
-/** Teks tarif: angka dengan koma desimal (juga menerima titik). Hasil teks bersih. */
-export const sanitizePercentText = (text) => {
-  let t = String(text ?? "").replace(/\./g, ",").replace(/[^\d,]/g, "");
-  const i = t.indexOf(",");
-  if (i >= 0) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/,/g, "").slice(0, MAX_TARIF_DECIMALS);
-  return t.slice(0, 8);
-};
-export const parsePercent = (text) => {
-  const t = sanitizePercentText(text);
-  if (t === "" || t === ",") return null;
-  const n = Number(t.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-};
-export const formatPercent = (n) => (n === null || n === undefined ? "" : String(n).replace(".", ","));
 
 /* ---------- kalkulasi terpusat ---------- */
 const applyRounding = (value, rule) => {
@@ -97,7 +68,7 @@ export const isTarifReadOnly = (form) => form.fasilitas === FACILITY.NONE;
 export const recompute = (form) => ({ ...form, pph: calculatePph(form.dpp, form.tarif) });
 
 export const clearObject = (form) => ({
-  ...form, namaObjekPajakId: "", namaObjekPajak: "", jenisPajak: "", kodeObjekPajak: "", sifatPajak: "", kap: "", tarif: null, pph: null,
+  ...form, namaObjekPajakId: "", namaObjekPajak: "", jenisPajak: "", kodeObjekPajak: "", sifatPajak: "", kap: "", tarif: null, tarifUnavailable: false, pph: null,
 });
 
 export const applyFacility = (form, facility) => recompute(clearObject({ ...form, fasilitas: facility }));
@@ -115,6 +86,8 @@ export const applyTaxObject = (form, item) => {
     kap: item.kap ?? "",
     // Tanpa Fasilitas: tarif ditentukan sistem. Fasilitas Lainnya: diisi pengguna.
     tarif: form.fasilitas === FACILITY.NONE ? (item.tarif ?? null) : null,
+    // null BUKAN 0%: tarif belum tersedia -> tidak dihitung dan tidak diwajibkan.
+    tarifUnavailable: form.fasilitas === FACILITY.NONE && (item.tarif === null || item.tarif === undefined),
   };
   return recompute(next);
 };
@@ -131,8 +104,9 @@ export const validateDraft = (form, now = new Date()) => {
 };
 
 /**
- * Field yang tidak dapat diisi pengguna dan berasal dari backend (NITKU x2, KAP) tidak
+ * Field yang tidak dapat diisi pengguna dan berasal dari backend/master (NITKU x2, KAP) tidak
  * divalidasi di frontend — KEPUTUSAN: backend yang memastikan kelengkapannya saat Submit.
+ * Pajak Penghasilan juga tidak divalidasi: ia turunan dari DPP x tarif (kosong bila tarif belum tersedia).
  */
 export const validateSubmit = (form, now = new Date()) => {
   const e = validateDraft(form, now);
@@ -144,7 +118,8 @@ export const validateSubmit = (form, now = new Date()) => {
   req("fasilitas", "Fasilitas Pajak wajib dipilih.");
   req("namaObjekPajakId", "Nama Objek Pajak wajib dipilih.");
   req("dpp", "Dasar Pengenaan Pajak wajib diisi.");
-  if (form.tarif === null || form.tarif === undefined) e.tarif = isTarifReadOnly(form) ? "Tarif belum tersedia dari data master." : "Tarif wajib diisi.";
+  // Tarif yang belum ada di master (tarifUnavailable) tidak diwajibkan agar dokumen tetap bisa di-Submit.
+  if ((form.tarif === null || form.tarif === undefined) && !form.tarifUnavailable) e.tarif = isTarifReadOnly(form) ? "Tarif belum tersedia dari data master." : "Tarif wajib diisi.";
   req("jenisDokumen", "Jenis Dokumen wajib dipilih.");
   if (!String(form.nomorDokumen).trim()) e.nomorDokumen = "Nomor Dokumen wajib diisi.";
   req("tanggalDokumen", "Tanggal Dokumen wajib dipilih.");

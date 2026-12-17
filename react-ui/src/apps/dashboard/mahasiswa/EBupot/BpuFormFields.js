@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { ExpandMore, ExpandLess, CalendarMonth, Close } from "@mui/icons-material";
 import { FIELD, FOCUS } from "./ui";
 import {
   formatRupiah, parseRupiah, sanitizeDigits, sanitizePercentText, parsePercent, formatPercent, formatDateId,
-} from "./bpuFormLogic";
+} from "./formatUtils";
 
 export function FormSection({ title, children }) {
   const [open, setOpen] = useState(true);
@@ -23,11 +23,19 @@ export function FormSection({ title, children }) {
   );
 }
 
+/** Penanda wajib diisi: simbol merah (visual), teks tersembunyi untuk pembaca layar. Label tetap warna tema. */
+export const RequiredMark = () => (
+  <>
+    <span className="text-red-600" aria-hidden="true" data-required-mark>*</span>
+    <span className="sr-only"> (wajib diisi)</span>
+  </>
+);
+
 export function FieldRow({ id, label, required, error, hint, children }) {
   return (
     <div className="grid gap-1 md:gap-4 md:grid-cols-[minmax(0,280px)_minmax(0,1fr)] items-start py-2">
       <label htmlFor={id} className="text-sm text-gray-700 md:pt-2">
-        {label}{required && <span aria-hidden="true">*</span>}
+        {label}{required && <RequiredMark />}
       </label>
       <div className="min-w-0">
         {children}
@@ -76,17 +84,17 @@ export function MoneyInput({ id, value, onChange, disabled, readOnly, invalid, d
 export function PercentInput({ id, value, onChange, disabled, readOnly, invalid, describedBy }) {
   const inactive = disabled || readOnly;
   const [text, setText] = useState(formatPercent(value));
-  const last = useRef(value);
-  useEffect(() => {
-    if (value !== last.current && parsePercent(text) !== value) setText(formatPercent(value));
-    last.current = value;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
+  const [prev, setPrev] = useState(value);
+  // Sinkron saat render (bukan di effect) agar tidak ada satu frame nilai lama saat objek pajak berganti.
+  if (value !== prev) {
+    setPrev(value);
+    if (parsePercent(text) !== value) setText(formatPercent(value));
+  }
   return (
     <AffixBox suffix="%" inactive={inactive} invalid={invalid}>
       <input id={id} type="text" inputMode="decimal" autoComplete="off" disabled={disabled} readOnly={readOnly} aria-invalid={invalid || undefined} aria-describedby={describedBy}
         value={text} placeholder="0"
-        onChange={(e) => { const t = sanitizePercentText(e.target.value); setText(t); const n = parsePercent(t); last.current = n; onChange(n); }}
+        onChange={(e) => { const t = sanitizePercentText(e.target.value); setText(t); onChange(parsePercent(t)); }}
         className={`${bareInput} text-right tabular-nums ${inactive ? "text-gray-700" : ""}`} />
     </AffixBox>
   );
@@ -101,7 +109,7 @@ export function DateField({ id, value, onChange, max, disabled, readOnly, invali
   const inactive = disabled || readOnly;
   const open = () => { try { ref.current && ref.current.showPicker && ref.current.showPicker(); } catch (e) { /* abaikan: browser tanpa showPicker */ } };
   return (
-    <div className={`relative flex items-center border rounded bg-white ${invalid ? "border-red-500" : "border-gray-300"} ${inactive ? "bg-gray-100" : "focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500"}`}>
+    <div className={`relative flex items-center border rounded ${inactive ? "bg-gray-100" : "bg-white"} ${invalid ? "border-red-500" : "border-gray-300"} ${inactive ? "" : "focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500"}`}>
       <span className={`flex-1 min-w-0 text-sm px-2 py-1.5 ${value ? "text-gray-900" : "text-gray-400"}`} aria-hidden="true">{value ? formatDateId(value) : "dd/mm/yyyy"}</span>
       {!inactive && value && (
         <button type="button" aria-label="Hapus tanggal" onClick={() => onChange("")} className={`relative z-20 p-1 mr-1 rounded text-gray-500 hover:bg-gray-100 ${FOCUS}`}><Close sx={{ fontSize: 16 }} /></button>

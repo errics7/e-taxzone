@@ -2,8 +2,9 @@ import {
   emptyForm, parseRupiah, formatRupiah, sanitizePercentText, parsePercent, calculatePph, applyFacility,
   applyTaxObject, setDpp, setTarif, isTarifReadOnly, validateDraft, validateSubmit, toPayload, todayIso, formatDateId,
 } from "./bpuFormLogic";
-import { getTaxYearOptions, FACILITY, FACILITY_OPTIONS } from "./bpuConstants";
-import { createSessionDocumentRepository, configureEbupotService, ebupotService, documentToRow } from "./ebupotService";
+import { getTaxYearOptions, FACILITY, FACILITY_OPTIONS } from "../bpuConstants";
+import { createMemoryDocumentRepository, configureEbupotService, ebupotService, documentToRow, unavailableMasterProvider } from "./bppuService";
+import { taxObjectMasterProvider } from "./data/taxObjectRepository";
 
 // Fixture KHUSUS PENGUJIAN (bukan data master perpajakan sungguhan).
 const FIXTURE_OBJ = { id: "fx-1", name: "Objek Uji", jenisPajak: "JP-UJI", kodeObjekPajak: "KD-UJI", sifatPajak: "SP-UJI", kap: "KAP-UJI", tarif: 3 };
@@ -84,19 +85,37 @@ describe("validasi", () => {
     expect(p.pajakPenghasilan.dpp).toBe(2000000); expect(typeof p.pajakPenghasilan.dpp).toBe("number");
     expect(p.pajakPenghasilan.pph).toBe(50000); expect(p.informasiUmum.nomorIdentitasWp).toBe("123");
   });
-  test("Tanpa Fasilitas tanpa tarif master -> pesan khusus", () => {
-    const f = applyTaxObject(applyFacility(emptyForm(), FACILITY.NONE), { ...FIXTURE_OBJ, tarif: undefined });
-    expect(validateSubmit(f).tarif).toMatch(/master/);
+  test("Tanpa Fasilitas + tarif master belum ada: tarif TIDAK diwajibkan, bukan 0%, PPh kosong", () => {
+    let f = applyTaxObject(applyFacility(emptyForm(), FACILITY.NONE), { ...FIXTURE_OBJ, tarif: null });
+    f = setDpp(f, 1000000);
+    expect(f.tarif).toBeNull(); expect(f.tarifUnavailable).toBe(true); expect(f.pph).toBeNull();
+    expect(validateSubmit(f).tarif).toBeUndefined();
+    expect(toPayload(f, "Siap Ditandatangani").pajakPenghasilan.tarif).toBeNull();
+  });
+  test("Fasilitas Lainnya: tarif tetap wajib walau master tidak punya tarif", () => {
+    const f = applyTaxObject(applyFacility(emptyForm(), FACILITY.OTHER), { ...FIXTURE_OBJ, tarif: null });
+    expect(f.tarifUnavailable).toBe(false); expect(validateSubmit(f).tarif).toMatch(/wajib/);
+  });
+  test("ganti objek/fasilitas mereset penanda tarif belum tersedia", () => {
+    let f = applyTaxObject(applyFacility(emptyForm(), FACILITY.NONE), { ...FIXTURE_OBJ, tarif: null });
+    expect(f.tarifUnavailable).toBe(true);
+    expect(applyTaxObject(f, FIXTURE_OBJ).tarifUnavailable).toBe(false);
+    expect(applyFacility(f, FACILITY.OTHER).tarifUnavailable).toBe(false);
   });
 });
 
 describe("service", () => {
-  const mem = () => { let s = {}; return { getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = v; } }; };
-  test("master default tidak tersedia, tanpa data karangan", async () => {
+  test("master default = mock simulasi (ditandai simulation), bukan master resmi", async () => {
+    const r = await ebupotService.getTaxObjects("NONE");
+    expect(r.available).toBe(true); expect(r.simulation).toBe(true); expect(r.items.length).toBeGreaterThan(0);
+  });
+  test("provider tidak tersedia tetap dapat disuntikkan (simulasi backend mati)", async () => {
+    configureEbupotService({ masterProvider: unavailableMasterProvider });
     expect(await ebupotService.getTaxObjects("NONE")).toEqual({ available: false, items: [] });
+    configureEbupotService({ masterProvider: taxObjectMasterProvider });
   });
   test("Save Draft & Submit masuk Belum Terbit dengan status benar; edit memperbarui dokumen yang sama", async () => {
-    configureEbupotService({ documentRepository: createSessionDocumentRepository((() => { const st = mem(); return () => st; })()) });
+    configureEbupotService({ documentRepository: createMemoryDocumentRepository() });
     const a = await ebupotService.saveDraft({ ...emptyForm(), nama: "A" });
     const b = await ebupotService.submit({ ...emptyForm(), nama: "B" });
     let list = await ebupotService.listDocuments("belum-terbit");

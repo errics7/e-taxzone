@@ -1,9 +1,9 @@
 import React from "react";
 import {
   ArrowUpward, ArrowDownward, UnfoldMore, FilterList, Visibility, GetApp,
-  InboxOutlined, ErrorOutline, Refresh, Edit,
+  InboxOutlined, ErrorOutline, Refresh, Edit, EditNote,
 } from "@mui/icons-material";
-import { STATUS_STYLE, BULAN, TTD_OPTIONS, getTaxYearOptions, canEdit } from "./bpuConstants";
+import { STATUS_STYLE, BULAN, TTD_OPTIONS, getTaxYearOptions, canEdit, getAmendBlock, canDownload } from "./bpuConstants";
 import { FIELD, FOCUS, BTN_OUTLINE } from "./ui";
 
 const selectOptions = (key, statusOptions, dynamic) => {
@@ -40,7 +40,8 @@ const Cell = ({ col, row }) => {
 export default function BpuDataTable({
   variant, columns, rows, state, selectable, selected, onToggleRow, onTogglePage,
   sort, onSort, filters, onFilter, showFilters, statusOptions, emptyText,
-  onDetail, onEdit, onDownload, onRetry, skeletonRows, dynamicOptions,
+  onDetail, onEdit, onAmend, onDownload, onRetry, skeletonRows, dynamicOptions,
+  label = "Tabel BPPU, dapat digulir horizontal",
 }) {
   const colCount = columns.length + 1 + (selectable ? 1 : 0);
   const allOnPage = rows.length > 0 && rows.every((r) => selected.includes(r.id));
@@ -51,7 +52,7 @@ export default function BpuDataTable({
   }, [someOnPage]);
 
   return (
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabel BPPU, dapat digulir horizontal">
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
       <table className="w-full text-sm border-collapse min-w-[1100px]">
         <thead>
           <tr className="bg-yellow-400 text-gray-800">
@@ -185,8 +186,18 @@ export default function BpuDataTable({
                           <Edit sx={{ fontSize: 18 }} />
                         </button>
                       )}
-                      {variant === "diterbitkan" && (
-                        <button type="button" onClick={() => onDownload(row)} title="Unduh" aria-label={`Unduh ${row.nomor}`}
+                      {variant === "diterbitkan" && canDownload(row.status) && (() => {
+                        const block = getAmendBlock(row);
+                        return (
+                          <button type="button" onClick={() => !block && onAmend(row)} disabled={!!block} title={block || "Amend"}
+                            aria-label={`Amend ${row.nomor}`} data-amend-state={block ? "locked" : "open"}
+                            className={`p-1.5 rounded transition-colors ${block ? "text-gray-300 cursor-not-allowed" : "text-amber-600 hover:bg-amber-100"} ${FOCUS}`}>
+                            <EditNote sx={{ fontSize: 18 }} />
+                          </button>
+                        );
+                      })()}
+                      {variant === "diterbitkan" && canDownload(row.status) && (
+                        <button type="button" onClick={() => onDownload(row)} title="Download" aria-label={`Download ${row.nomor}`}
                           className={`p-1.5 text-green-600 hover:bg-green-100 rounded transition-colors ${FOCUS}`}>
                           <GetApp sx={{ fontSize: 18 }} />
                         </button>

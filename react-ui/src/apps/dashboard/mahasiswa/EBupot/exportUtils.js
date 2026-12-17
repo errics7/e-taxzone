@@ -8,7 +8,7 @@ const toMatrix = (rows, columns) => [
   ...rows.map((r) => columns.map((c) => r[c.key])),
 ];
 
-const download = (blob, filename) => {
+export const saveBlob = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -22,7 +22,7 @@ const download = (blob, filename) => {
 export const exportCsv = (rows, columns, name) => {
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const csv = toMatrix(rows, columns).map((r) => r.map(esc).join(",")).join("\r\n");
-  download(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" }), `${name}.csv`);
+  saveBlob(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" }), `${name}.csv`);
 };
 
 export const exportExcel = (rows, columns, name) => {
