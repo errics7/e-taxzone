@@ -87,6 +87,30 @@ describe("service siklus dokumen", () => {
   });
   beforeEach(() => configureEbupotService({ documentRepository: createMemoryDocumentRepository(), lifecycleGateway: unavailableLifecycleGateway }));
 
+  test("submitAmendment: dokumen sama kembali ke Belum Terbit tanpa gateway, nomor tetap, tanpa duplikat", async () => {
+    const repo = createMemoryDocumentRepository(); const issue = jest.fn();
+    configureEbupotService({ documentRepository: repo, lifecycleGateway: { ...unavailableLifecycleGateway, issue } });
+    const n = await repo.save({ status: STATUS.NORMAL, nomorPemotongan: "X-1", ttd: "Sudah Ditandatangani", form: validForm() });
+    const r = await ebupotService.submitAmendment(n.id, validForm());
+    expect(r.id).toBe(n.id);
+    expect(r.status).toBe(STATUS.READY);
+    expect(r.nomorPemotongan).toBe("X-1");
+    expect(r.amendSnapshot.status).toBe(STATUS.NORMAL);
+    expect(issue).not.toHaveBeenCalled();
+    expect((await repo.list()).filter((d) => d.id === n.id)).toHaveLength(1);
+    const p = await repo.save({ status: STATUS.REPLACEMENT, form: validForm() });
+    await expect(ebupotService.submitAmendment(p.id, validForm())).rejects.toBeTruthy();
+  });
+
+  test("submitAmendment BPPU: Informasi Umum dikunci dari dokumen asli", async () => {
+    const repo = createMemoryDocumentRepository();
+    configureEbupotService({ documentRepository: repo, lifecycleGateway: unavailableLifecycleGateway });
+    const n = await repo.save({ status: STATUS.NORMAL, nomorPemotongan: "X-2", form: validForm() });
+    const r = await ebupotService.submitAmendment(n.id, { ...validForm(), nama: "DIUBAH", masaPajak: "12" });
+    expect(r.form.nama).toBe(validForm().nama);
+    expect(r.form.masaPajak).toBe(validForm().masaPajak);
+  });
+
   test("tanpa backend: issue/amend/cancel/download GAGAL dengan BACKEND_NOT_CONFIGURED, tidak pernah sukses palsu", async () => {
     await expect(ebupotService.issue(["a"], SIG)).rejects.toMatchObject({ code: ERROR_CODES.NOT_CONFIGURED, operation: "issue" });
     const repo = createMemoryDocumentRepository(); configureEbupotService({ documentRepository: repo });

@@ -8,17 +8,23 @@
  * fn({ facility, objectId, bruto, tarif, pph, rule }) -> { tarif, pph, verified, source, note }
  */
 import { FACILITY } from "../bpuConstants";
+import { calculatePph } from "../bppu/bpuFormLogic";
 import { getFacilityRule, PLACEHOLDER_NOTE } from "./data/mpFacilityRules";
 
-export const CALC_SOURCE = { MANUAL: "MANUAL_INPUT", PLACEHOLDER: "FRONTEND_PLACEHOLDER", BACKEND: "BACKEND" };
+export const CALC_SOURCE = { FORMULA: "FRONTEND_FORMULA", MANUAL: "MANUAL_INPUT", PLACEHOLDER: "FRONTEND_PLACEHOLDER", BACKEND: "BACKEND" };
 
-export const placeholderCalculation = ({ facility, tarif, pph }) => {
+/**
+ * PPh MP = Penghasilan Bruto x Tarif / 100 (otomatis, read-only; rumus yang sama dengan BPPU tanpa DPP).
+ * Tarif diisi pengguna (Fasilitas Lainnya) atau placeholder 0 (DTP/Tanpa Fasilitas). Pembulatan: lihat ROUNDING_RULE
+ * di bppu/bpuFormLogic (belum dikonfirmasi). Backend wajib menghitung ulang.
+ */
+export const placeholderCalculation = ({ facility, bruto, tarif }) => {
   const rule = getFacilityRule(facility);
-  if (facility === FACILITY.OTHER) {
-    return { tarif: tarif ?? null, pph: pph ?? null, verified: false, source: CALC_SOURCE.MANUAL, note: "Diisi manual oleh pengguna." };
-  }
   if (!facility) return { tarif: null, pph: null, verified: false, source: CALC_SOURCE.PLACEHOLDER, note: "Pilih Fasilitas Pajak terlebih dahulu." };
-  return { tarif: rule.reset.tarif, pph: rule.reset.pph, verified: false, source: CALC_SOURCE.PLACEHOLDER, note: PLACEHOLDER_NOTE };
+  if (facility === FACILITY.OTHER) {
+    return { tarif: tarif ?? null, pph: calculatePph(bruto, tarif), verified: false, source: CALC_SOURCE.FORMULA, note: "PPh = Bruto x Tarif, dihitung otomatis." };
+  }
+  return { tarif: rule.reset.tarif, pph: calculatePph(bruto ?? 0, rule.reset.tarif), verified: false, source: CALC_SOURCE.PLACEHOLDER, note: PLACEHOLDER_NOTE };
 };
 
 let impl = placeholderCalculation;

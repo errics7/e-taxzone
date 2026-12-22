@@ -63,6 +63,10 @@ const requireSignature = (sig, operation) => {
   }
 };
 
+// Informasi Umum tidak dapat diubah saat Amend: nilai diambil dari dokumen asli (aturan dari client).
+const AMEND_LOCKED = ["masaPajak","tahun","status","nomorIdentitasWp","nama","nitkuPenerima"];
+const lockInfo = (orig = {}, next) => { const out = { ...next }; AMEND_LOCKED.forEach((k) => { if (k in orig) out[k] = orig[k]; }); return out; };
+
 export const ebupotService = {
   /* master */
   getTaxObjects: (facility) => wrap("getTaxObjects", () => masterProvider.getTaxObjects(facility)),
@@ -78,9 +82,28 @@ export const ebupotService = {
 
   /* create / update */
   saveDraft: (form, id) => wrap("saveDraft", () =>
-    repo().save({ id, status: STATUS.DRAFT, ttd: TTD.NOT_SIGNED, nomorPemotongan: null, form, payload: toPayload(form, STATUS.DRAFT) })),
+    repo().save({ id, status: STATUS.DRAFT, ttd: TTD.NOT_SIGNED, ...(id ? {} : { nomorPemotongan: null }), form, payload: toPayload(form, STATUS.DRAFT) })),
   submit: (form, id) => wrap("submit", () =>
-    repo().save({ id, status: STATUS.READY, ttd: TTD.NOT_SIGNED, nomorPemotongan: null, form, payload: toPayload(form, STATUS.READY) })),
+    repo().save({ id, status: STATUS.READY, ttd: TTD.NOT_SIGNED, ...(id ? {} : { nomorPemotongan: null }), form, payload: toPayload(form, STATUS.READY) })),
+  /**
+   * Konfirmasi pada form Amend: simpan perubahan pada dokumen yang SAMA (tanpa duplikat, id dan nomor tetap)
+   * dan kembalikan ke Belum Terbit (Siap Ditandatangani). TIDAK memanggil gateway dan TIDAK menandatangani;
+   * penandatanganan lewat issue() dari tombol Terbitkan. `amendSnapshot` (USULAN nama field) menyimpan status,
+   * TTE, dan nomor sebelum Amend agar tidak ada data yang hilang; perlakuan arsip/PDF/tanda tangan lama
+   * belum ditentukan client dan TIDAK diimplementasikan di sini.
+   */
+  submitAmendment: (id, form) => wrap("submitAmendment", async () => {
+    if (!id) throw new ServiceError("Dokumen asli tidak diketahui.", { code: ERROR_CODES.VALIDATION, operation: "submitAmendment" });
+    const current = await repo().get(id);
+    const block = getAmendBlock(current);
+    if (block) throw new ServiceError(block, { code: ERROR_CODES.VALIDATION, operation: "submitAmendment" });
+    form = lockInfo(current.form, form);
+    if (Object.keys(validateSubmit(form)).length) throw new ServiceError("Isian dokumen belum lengkap atau tidak valid.", { code: ERROR_CODES.VALIDATION, operation: "submitAmendment" });
+    return repo().save({
+      id, status: STATUS.READY, ttd: TTD.NOT_SIGNED, form, payload: toPayload(form, STATUS.READY),
+      amendSnapshot: { status: current.status, ttd: current.ttd, nomorPemotongan: current.nomorPemotongan || null },
+    });
+  }),
   removeDocuments: (ids) => wrap("removeDocuments", () => repo().remove(ids)),
 
   /* siklus dokumen: SELALU lewat gateway; status berubah hanya jika gateway resolve */
@@ -122,6 +145,7 @@ export const documentToRow = (d) => ({
   status: d.status,
   replacedById: d.replacedById || null,
   replacesId: d.replacesId || null,
+  amended: Boolean(d.amendSnapshot),
   ttd: d.ttd,
   nitku: d.form?.nitkuPenerima || "-",
   jenisPajak: d.form?.jenisPajak || "-",

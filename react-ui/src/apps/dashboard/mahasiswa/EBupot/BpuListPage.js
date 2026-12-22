@@ -36,6 +36,7 @@ const info = (msg) => toast(msg, { icon: "ℹ️", duration: 4500 });
  *  BPPU: bppu/bppuListProfile.js, MP: mp/mpListProfile.js. */
 export default function BpuListPage({ variant, profile }) {
   const { service, toRow, columns: ALL_COLUMNS, variants, routes, createLabel, exportPrefix, tableLabel, chipLabels } = profile;
+  const showDownload = profile.showDownload !== false; // MP Diterbitkan: Download disembunyikan sementara (profil), fungsi tetap ada
   const cfg = variants[variant];
   const statusOptions = STATUS_BY_VARIANT[variant];
   const history = useHistory();
@@ -205,7 +206,14 @@ export default function BpuListPage({ variant, profile }) {
   };
 
   const hasSel = selected.length > 0;
-  const ask = (type, ids = selected) => setConfirm({ type, ids });
+  const ask = (type, ids = selected) => {
+    // Dokumen hasil Amend sebelumnya sudah diterbitkan: tidak boleh dihapus agar data tidak hilang.
+    if (type === "delete" && source.some((r) => ids.includes(r.id) && r.amended)) {
+      toast.error("Dokumen hasil Amend tidak dapat dihapus karena sebelumnya sudah diterbitkan.");
+      return;
+    }
+    setConfirm({ type, ids });
+  };
 
   const chips = Object.entries(filters).filter(([, v]) => v);
   const chipValue = (k, v) => (k === "nitku" ? (nitkuOptions.find((n) => n.value === v)?.label || v) : v);
@@ -271,11 +279,13 @@ export default function BpuListPage({ variant, profile }) {
               title={hasSel ? "Cancel dokumen terpilih" : "Pilih dokumen terlebih dahulu"}>
               <Cancel fontSize="small" /> Cancel
             </button>
-            <button type="button" className={BTN_OUTLINE} disabled={!hasSel}
-              title={hasSel ? "Download dokumen terpilih" : "Pilih dokumen terlebih dahulu"}
-              onClick={() => doDownload(selected)}>
-              <Description fontSize="small" /> Download
-            </button>
+            {showDownload && (
+              <button type="button" className={BTN_OUTLINE} disabled={!hasSel}
+                title={hasSel ? "Download dokumen terpilih" : "Pilih dokumen terlebih dahulu"}
+                onClick={() => doDownload(selected)}>
+                <Description fontSize="small" /> Download
+              </button>
+            )}
             <button type="button" className={BTN_OUTLINE} onClick={() => setMonitorOpen(true)}>
               <Monitor fontSize="small" /> Monitoring
             </button>
@@ -353,7 +363,7 @@ export default function BpuListPage({ variant, profile }) {
 
       {/* Tabel */}
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm" aria-busy={busy}>
-        <BpuDataTable label={tableLabel}
+        <BpuDataTable label={tableLabel} showDownload={showDownload}
           variant={variant}
           columns={columns}
           rows={pageRows}

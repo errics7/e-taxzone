@@ -11,7 +11,7 @@ import { STATUS } from "../bpuConstants";
 import { ERROR_CODES } from "../ebupotErrors";
 
 const full = (over = {}) => ({
-  ...emptyMpForm(), masaPajak: 5, pegawaiAsing: "TIDAK", nomorIdentitasWp: "1234", nama: "Budi", alamat: "Jl. A", jabatan: "Staf", ...over,
+  ...emptyMpForm(), masaPajak: 5, tahun: 2026, pegawaiAsing: "TIDAK", nomorIdentitasWp: "1234", nama: "Budi", alamat: "Jl. A", jabatan: "Staf", ...over,
 });
 const withObj = (f, id = "mp-pegawai-tetap") => applyObject(f, getMpTaxObjectById(id));
 
@@ -30,8 +30,13 @@ describe("master 3 objek pajak MP", () => {
     expect(getMpTaxObjectByCode("21-100-32").id).toBe("mp-daerah-tertentu");
     expect(getMpTaxObjectById("tidak-ada")).toBeNull();
   });
-  test("PTKP & NITKU default tidak tersedia (tidak diinvensi)", async () => {
-    expect((await mpMasterProvider.getPtkpOptions()).available).toBe(false);
+  test("Status PTKP: tepat 8 pilihan, urutan dari client, tanpa tambahan; NITKU belum tersedia", async () => {
+    const r = await mpMasterProvider.getPtkpOptions();
+    expect(r.available).toBe(true);
+    expect(r.items.map((o) => o.value)).toEqual(["TK/0", "TK/1", "TK/2", "TK/3", "K/0", "K/1", "K/2", "K/3"]);
+    expect(r.items.every((o) => o.value === o.label)).toBe(true);
+    r.items[0].label = "X"; // salinan: master tidak termutasi
+    expect((await mpMasterProvider.getPtkpOptions()).items[0].label).toBe("TK/0");
     expect((await mpMasterProvider.getNitkuOptions()).available).toBe(false);
   });
 });
@@ -41,9 +46,9 @@ describe("aturan isian per fasilitas", () => {
     expect(getEditableFields(emptyMpForm())).toEqual({ objek: false, bruto: false, tarif: false, pph: false });
     expect(setBruto(emptyMpForm(), 5000).bruto).toBeNull();
   });
-  test("Fasilitas Lainnya: bruto, tarif, PPh manual", () => {
+  test("Fasilitas Lainnya: bruto & tarif diisi, PPh otomatis (bruto x tarif) dan read-only", () => {
     let f = applyFacility(emptyMpForm(), FACILITY.OTHER);
-    expect(getEditableFields(f)).toEqual({ objek: true, bruto: true, tarif: true, pph: true });
+    expect(getEditableFields(f)).toEqual({ objek: true, bruto: true, tarif: true, pph: false });
     expect(f.tarif).toBeNull(); expect(f.pph).toBeNull();
     f = setPph(setTarif(setBruto(f, 5000000), 2.5), 125000);
     expect([f.bruto, f.tarif, f.pph]).toEqual([5000000, 2.5, 125000]);
@@ -56,7 +61,7 @@ describe("aturan isian per fasilitas", () => {
     expect(f.bruto).toBe(9000000);
     expect(setTarif(f, 5).tarif).toBe(0);
     expect(setPph(f, 99).pph).toBe(0);
-    expect(f.pph).toBe(0); // tidak ada rumus: bruto tidak mengubah PPh
+    expect(f.pph).toBe(0); // tarif placeholder 0 -> PPh 0
   });
 });
 
@@ -73,7 +78,7 @@ describe("ketergantungan & tanpa nilai basi", () => {
   });
   test("ganti fasilitas mereset objek & turunan, tarif/PPh kembali awal; bruto tetap", () => {
     let f = setBruto(withObj(applyFacility(emptyMpForm(), FACILITY.OTHER)), 1000);
-    f = setPph(setTarif(f, 3), 30);
+    f = setTarif(f, 3);
     const g = applyFacility(f, FACILITY.DTP);
     expect([g.namaObjekPajakId, g.namaObjekPajak, g.jenisPajak, g.kodeObjekPajak, g.kap]).toEqual(["", "", "", "", ""]);
     expect([g.tarif, g.pph, g.bruto]).toEqual([0, 0, 1000]);
@@ -94,7 +99,7 @@ describe("validasi", () => {
   });
   test("Submit kosong menandai semua field wajib dengan pesan", () => {
     const e = validateSubmit(emptyMpForm());
-    ["masaPajak", "pegawaiAsing", "nomorIdentitasWp", "nama", "alamat", "jabatan", "fasilitas", "namaObjekPajakId", "bruto", "tarif", "pph"].forEach((k) => expect(e[k]).toBeTruthy());
+    ["masaPajak", "pegawaiAsing", "nomorIdentitasWp", "nama", "alamat", "jabatan", "fasilitas", "namaObjekPajakId", "bruto", "tarif"].forEach((k) => expect(e[k]).toBeTruthy());
     expect(e.statusPtkp).toBeUndefined();
   });
   test("Submit lengkap (DTP/Tanpa Fasilitas) lolos tanpa PTKP bila master tidak tersedia", () => {
@@ -108,11 +113,11 @@ describe("validasi", () => {
     expect(validateSubmit(ok(), { ptkpRequired: true }).statusPtkp).toBeTruthy();
     expect(validateSubmit({ ...ok(), statusPtkp: "X" }, { ptkpRequired: true })).toEqual({});
   });
-  test("Fasilitas Lainnya: tarif & PPh wajib manual", () => {
+  test("Fasilitas Lainnya: tarif wajib; PPh otomatis tidak divalidasi manual", () => {
     const f = setBruto(withObj(applyFacility(full(), FACILITY.OTHER)), 1000);
     const e = validateSubmit(f);
-    expect(e.tarif).toBeTruthy(); expect(e.pph).toBeTruthy();
-    expect(validateSubmit(setPph(setTarif(f, 1), 10))).toEqual({});
+    expect(e.tarif).toBeTruthy(); expect(e.pph).toBeUndefined();
+    expect(validateSubmit(setTarif(f, 1))).toEqual({});
   });
 });
 
@@ -122,7 +127,7 @@ describe("kalkulasi & payload", () => {
     const p = toPayload(f, STATUS.READY);
     expect(p.fasilitasPerpajakan.bruto).toBe(5000000);
     expect(p.calculation).toEqual({ source: "FRONTEND_PLACEHOLDER", verified: false });
-    expect(toPayload(setBruto(withObj(applyFacility(full(), FACILITY.OTHER)), 1), STATUS.DRAFT).calculation.source).toBe("MANUAL_INPUT");
+    expect(toPayload(setBruto(withObj(applyFacility(full(), FACILITY.OTHER)), 1), STATUS.DRAFT).calculation.source).toBe("FRONTEND_FORMULA");
   });
   test("kalkulasi dapat diganti tanpa mengubah komponen", () => {
     configureMpCalculation(() => ({ tarif: 1, pph: 2, verified: true, source: "BACKEND" }));
@@ -135,7 +140,7 @@ describe("kalkulasi & payload", () => {
 describe("mpService", () => {
   const sig = { providerId: "x", signerId: "u", signerPassword: "p" };
   beforeEach(() => configureMpService({ documentRepository: createMemoryDocumentRepository(), lifecycleGateway: unavailableLifecycleGateway }));
-  const filled = () => setBruto(withObj(applyFacility(full(), FACILITY.NONE)), 1000);
+  const filled = () => setBruto(withObj(applyFacility(full({ statusPtkp: "TK/0" }), FACILITY.NONE)), 1000);
   test("draft & submit masuk Belum Terbit", async () => {
     const d = await mpService.saveDraft(emptyMpForm());
     const s = await mpService.submit(filled());
@@ -156,7 +161,63 @@ describe("mpService", () => {
     await expect(mpService.amend(s.id, filled(), sig)).rejects.toMatchObject({ message: expect.stringMatching(/Normal/) });
     await expect(mpService.amend(s.id, filled(), null)).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION });
   });
-  test("amend 1x: dokumen yang sudah diganti ditolak; sukses memanggil gateway", async () => {
+  test("validasi Submit menandai Status PTKP kosong bila master tersedia", () => {
+    expect(validateSubmit({ ...filled(), statusPtkp: "" }, { ptkpRequired: true }).statusPtkp).toMatch(/PTKP/);
+    expect(validateSubmit(filled(), { ptkpRequired: true })).toEqual({});
+  });
+  test("submitAmendment: dokumen yang sama kembali ke Siap Ditandatangani, data tersimpan, tanpa gateway dan tanpa duplikat", async () => {
+    const repo = createMemoryDocumentRepository();
+    const calls = [];
+    configureMpService({ documentRepository: repo, lifecycleGateway: { ...unavailableLifecycleGateway, amend: async () => calls.push("amend"), issue: async () => calls.push("issue") } });
+    const n = await repo.save({ status: STATUS.NORMAL, ttd: "Sudah Ditandatangani", nomorPemotongan: "N-1", form: filled() });
+    const edited = setBruto(filled(), 7777);
+    const r = await mpService.submitAmendment(n.id, edited);
+    expect(r.id).toBe(n.id);
+    expect(r.status).toBe(STATUS.READY);
+    expect(r.ttd).toBe("Belum Ditandatangani");
+    expect(r.nomorPemotongan).toBe("N-1");
+    expect(r.form.bruto).toBe(7777);
+    expect(r.amendSnapshot).toEqual({ status: STATUS.NORMAL, ttd: "Sudah Ditandatangani", nomorPemotongan: "N-1" });
+    expect(calls).toEqual([]);
+    expect(await repo.list()).toHaveLength(1);
+    expect((await mpService.listDocuments("belum-terbit")).map((d) => d.id)).toEqual([n.id]);
+    expect(await mpService.listDocuments("diterbitkan")).toEqual([]);
+    expect((await mpService.getDocument(n.id)).form.bruto).toBe(7777); // tidak hilang
+  });
+  test("submitAmendment ditolak: form tidak lengkap, bukan Normal, tanpa id", async () => {
+    const repo = createMemoryDocumentRepository();
+    configureMpService({ documentRepository: repo });
+    const n = await repo.save({ status: STATUS.NORMAL, form: filled() });
+    const s = await repo.save({ status: STATUS.READY, form: filled() });
+    await expect(mpService.submitAmendment(n.id, emptyMpForm())).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION });
+    await expect(mpService.submitAmendment(s.id, filled())).rejects.toMatchObject({ message: expect.stringMatching(/Normal/) });
+    await expect(mpService.submitAmendment(null, filled())).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION });
+    expect((await repo.get(n.id)).status).toBe(STATUS.NORMAL); // tidak berubah
+  });
+  test("edit ulang (saveDraft/submit dengan id) mempertahankan nomor dan snapshot Amend", async () => {
+    const repo = createMemoryDocumentRepository();
+    configureMpService({ documentRepository: repo });
+    const n = await repo.save({ status: STATUS.NORMAL, ttd: "Sudah Ditandatangani", nomorPemotongan: "N-9", form: filled() });
+    await mpService.submitAmendment(n.id, filled());
+    const again = await mpService.submit(setBruto(filled(), 5), n.id);
+    expect(again.nomorPemotongan).toBe("N-9");
+    expect(again.amendSnapshot.nomorPemotongan).toBe("N-9");
+    expect((await mpService.saveDraft(filled(), n.id)).nomorPemotongan).toBe("N-9");
+    const fresh = await mpService.saveDraft(filled());
+    expect(fresh.nomorPemotongan).toBeNull();
+  });
+  test("submitAmendment: Informasi Umum diambil dari dokumen asli (tidak bisa diubah), Fasilitas bisa", async () => {
+    const repo = createMemoryDocumentRepository();
+    configureMpService({ documentRepository: repo, lifecycleGateway: unavailableLifecycleGateway });
+    const n = await repo.save({ status: STATUS.NORMAL, nomorPemotongan: "M-1", form: filled() });
+    const r = await mpService.submitAmendment(n.id, { ...filled(), nama: "DIUBAH", statusPtkp: "K/3", jabatan: "X", bruto: 777000 });
+    expect(r.form.nama).toBe(filled().nama);
+    expect(r.form.statusPtkp).toBe("TK/0");
+    expect(r.form.jabatan).toBe(filled().jabatan);
+    expect(r.form.bruto).toBe(777000);
+  });
+
+  test("amend lama (gateway) tetap ada dan dilindungi aturan: dokumen Pengganti ditolak", async () => {
     const repo = createMemoryDocumentRepository();
     const calls = [];
     configureMpService({ documentRepository: repo, lifecycleGateway: { ...unavailableLifecycleGateway, amend: async (a) => { calls.push(a); } } });
@@ -166,4 +227,9 @@ describe("mpService", () => {
     const r = await repo.save({ status: STATUS.NORMAL, replacedById: "z", form: filled() });
     await expect(mpService.amend(r.id, filled(), sig)).rejects.toMatchObject({ message: expect.stringMatching(/1 kali/) });
   });
+});
+
+test("status selalu NORMAL pada form dan payload MP", () => {
+  expect(emptyMpForm().status).toBe("NORMAL");
+  expect(toPayload(emptyMpForm(), STATUS.DRAFT).informasiUmum.statusBupot).toBe("NORMAL");
 });

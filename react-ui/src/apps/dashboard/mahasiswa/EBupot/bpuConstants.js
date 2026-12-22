@@ -15,6 +15,22 @@ export const getTaxYearOptions = (now = new Date()) => {
   return [y, y - 1, y - 2];
 };
 
+/**
+ * Opsi Masa Pajak gabungan "Bulan Tahun": dua tahun (tahun berjalan dan tahun sebelumnya), dinamis mengikuti tanggal
+ * sekarang. Urutan: terbaru di atas (Desember tahun berjalan) sampai Januari tahun sebelumnya.
+ * Nilai disimpan terpisah di form: masaPajak (1..12) dan tahun (angka). Key hanya untuk komponen dropdown.
+ */
+export const masaPajakKey = (bulan, tahun) => (bulan && tahun ? `${tahun}-${bulan}` : "");
+export const masaPajakLabel = (bulan, tahun) => (bulan && tahun ? `${BULAN[bulan - 1]} ${tahun}` : "");
+export const getMasaPajakOptions = (now = new Date()) => {
+  const y = now.getFullYear();
+  const out = [];
+  for (let yr = y; yr >= y - 1; yr -= 1) {
+    for (let m = 12; m >= 1; m -= 1) out.push({ value: masaPajakKey(m, yr), label: masaPajakLabel(m, yr), bulan: m, tahun: yr });
+  }
+  return out;
+};
+
 export const FACILITY = { OTHER: "OTHER", DTP: "DTP", NONE: "NONE" };
 
 export const FACILITY_OPTIONS = [

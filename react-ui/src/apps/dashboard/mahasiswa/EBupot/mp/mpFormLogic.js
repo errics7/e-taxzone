@@ -9,6 +9,7 @@ import { todayIso } from "../formatUtils";
 
 export const emptyMpForm = () => ({
   masaPajak: null, // 1..12
+  tahun: null, // dipilih bersama masaPajak (dropdown Bulan Tahun), disimpan terpisah
   status: "NORMAL", // NORMAL | PEMBETULAN
   pegawaiAsing: "", // YA | TIDAK
   nomorIdentitasWp: "",
@@ -77,7 +78,7 @@ export const validateDraft = (form) => {
 export const validateSubmit = (form, ctx = {}) => {
   const e = validateDraft(form);
   const blank = (v) => v === "" || v === null || v === undefined;
-  if (blank(form.masaPajak)) e.masaPajak = "Masa Pajak wajib dipilih.";
+  if (blank(form.masaPajak) || blank(form.tahun)) e.masaPajak = "Masa Pajak wajib dipilih.";
   if (blank(form.status)) e.status = "Status wajib dipilih.";
   if (blank(form.pegawaiAsing)) e.pegawaiAsing = "Pegawai Asing wajib dipilih.";
   if (!String(form.nomorIdentitasWp).trim()) e.nomorIdentitasWp = "Nomor Identitas WP wajib diisi.";
@@ -89,7 +90,6 @@ export const validateSubmit = (form, ctx = {}) => {
   if (blank(form.namaObjekPajakId)) e.namaObjekPajakId = "Nama Objek Pajak wajib dipilih.";
   if (blank(form.bruto)) e.bruto = "Penghasilan Bruto wajib diisi.";
   if (!e.tarif && blank(form.tarif)) e.tarif = "Tarif wajib diisi.";
-  if (blank(form.pph)) e.pph = "Pajak Penghasilan yang Dipotong wajib diisi.";
   return e;
 };
 
@@ -98,6 +98,7 @@ export const toPayload = (form, targetStatus) => ({
   status: targetStatus,
   informasiUmum: {
     masaPajak: form.masaPajak,
+    tahun: form.tahun,
     statusBupot: form.status,
     pegawaiAsing: form.pegawaiAsing || null,
     nomorIdentitasWp: form.nomorIdentitasWp.trim(),
@@ -117,7 +118,7 @@ export const toPayload = (form, targetStatus) => ({
     nitku: form.nitku || null,
   },
   // Penanda: nilai tarif/PPh BUKAN hasil hitung resmi. Backend wajib menghitung ulang/menolak.
-  calculation: { source: form.fasilitas === "OTHER" ? CALC_SOURCE.MANUAL : CALC_SOURCE.PLACEHOLDER, verified: false },
+  calculation: { source: form.fasilitas === "OTHER" ? CALC_SOURCE.FORMULA : CALC_SOURCE.PLACEHOLDER, verified: false },
 });
 
 export { todayIso };

@@ -10,4 +10,6 @@ export const MP_LIST_PROFILE = {
   exportPrefix: "ebupot-mp",
   tableLabel: "Tabel MP, dapat digulir horizontal",
   chipLabels: MP_CHIP_LABELS,
+  // Download dihapus dari UI MP Diterbitkan (keputusan client; akan ada di fitur lain). Fungsi download tetap ada di service.
+  showDownload: false,
 };

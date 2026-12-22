@@ -36,6 +36,7 @@ const SptTahunanBadanForm = lazy(() => import("./mahasiswa/SPT/SptTahunanBadan")
 
 // E-Bupot Unifikasi (BPPU) — UI/UX frontend only (mock data)
 const EBupotLayout = lazy(() => import("./mahasiswa/EBupot/EBupotLayout"));
+const EFakturLayout = lazy(() => import("./mahasiswa/EFaktur/EFakturLayout"));
 
 
 // ----------------------------------------------------------------------
@@ -133,6 +134,9 @@ export default function DashboardRoutesMhs() {
 
             {/* E-Bupot Unifikasi (BPPU) */}
             <Route path="/home/ebupot" component={EBupotLayout} />
+
+            {/* E-Faktur (simulasi, initial UI/UX) */}
+            <Route path="/home/efaktur" component={EFakturLayout} />
 
             <Route path="/home/setting" component={MyAccount} />
             <Route path="/home/" render={(props) => <FRouter {...props} dataKelas={dataKelas} />} />

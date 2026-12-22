@@ -33,6 +33,10 @@ const requireSignature = (sig, op) => { if (!sig || !sig.providerId || !sig.sign
 /** Status PTKP wajib hanya bila master tersedia; dipakai juga oleh amend agar konsisten dengan formulir. */
 const ptkpRequired = async () => { try { return Boolean((await masterProvider.getPtkpOptions()).available); } catch (e) { return false; } };
 
+// Informasi Umum tidak dapat diubah saat Amend: nilai diambil dari dokumen asli (aturan dari client).
+const AMEND_LOCKED = ["masaPajak","tahun","status","pegawaiAsing","nomorIdentitasWp","nama","alamat","nomorPaspor","negaraAsal","statusPtkp","jabatan"];
+const lockInfo = (orig = {}, next) => { const out = { ...next }; AMEND_LOCKED.forEach((k) => { if (k in orig) out[k] = orig[k]; }); return out; };
+
 export const mpService = {
   getTaxObjects: (facility) => wrap("getTaxObjects", () => masterProvider.getTaxObjects(facility)),
   getPtkpOptions: () => wrap("getPtkpOptions", () => (masterProvider.getPtkpOptions ? masterProvider.getPtkpOptions() : { available: false, items: [] })),
@@ -46,9 +50,29 @@ export const mpService = {
   getDocument: (id) => wrap("getDocument", () => repo().get(id)),
 
   saveDraft: (form, id) => wrap("saveDraft", () =>
-    repo().save({ id, status: STATUS.DRAFT, ttd: TTD.NOT_SIGNED, nomorPemotongan: null, form, payload: toPayload(form, STATUS.DRAFT) })),
+    repo().save({ id, status: STATUS.DRAFT, ttd: TTD.NOT_SIGNED, ...(id ? {} : { nomorPemotongan: null }), form, payload: toPayload(form, STATUS.DRAFT) })),
   submit: (form, id) => wrap("submit", () =>
-    repo().save({ id, status: STATUS.READY, ttd: TTD.NOT_SIGNED, nomorPemotongan: null, form, payload: toPayload(form, STATUS.READY) })),
+    repo().save({ id, status: STATUS.READY, ttd: TTD.NOT_SIGNED, ...(id ? {} : { nomorPemotongan: null }), form, payload: toPayload(form, STATUS.READY) })),
+  /**
+   * Konfirmasi pada form Amend: simpan perubahan pada dokumen yang SAMA (tanpa duplikat, id dan nomor tetap)
+   * dan kembalikan ke Belum Terbit (Siap Ditandatangani). TIDAK memanggil gateway dan TIDAK menandatangani;
+   * penandatanganan lewat issue() dari tombol Terbitkan. `amendSnapshot` (USULAN nama field) menyimpan status,
+   * TTE, dan nomor sebelum Amend agar tidak ada data yang hilang; perlakuan arsip/PDF/tanda tangan lama
+   * belum ditentukan client dan TIDAK diimplementasikan di sini.
+   */
+  submitAmendment: (id, form) => wrap("submitAmendment", async () => {
+    if (!id) throw bad("Dokumen asli tidak diketahui.", "submitAmendment");
+    const current = await repo().get(id);
+    const block = getAmendBlock(current);
+    if (block) throw bad(block, "submitAmendment");
+    form = lockInfo(current.form, form);
+    // Informasi Umum terkunci: kesalahan pada field terkunci (mis. dokumen lama tanpa tahun) tidak memblokir Update.
+    if (Object.keys(validateSubmit(form, { ptkpRequired: false })).filter((k) => !AMEND_LOCKED.includes(k)).length) throw bad("Isian dokumen belum lengkap atau tidak valid.", "submitAmendment");
+    return repo().save({
+      id, status: STATUS.READY, ttd: TTD.NOT_SIGNED, form, payload: toPayload(form, STATUS.READY),
+      amendSnapshot: { status: current.status, ttd: current.ttd, nomorPemotongan: current.nomorPemotongan || null },
+    });
+  }),
   removeDocuments: (ids) => wrap("removeDocuments", () => repo().remove(ids)),
 
   issue: (ids, signature) => wrap("issue", async () => {
@@ -89,6 +113,7 @@ export const mpDocumentToRow = (d) => ({
   status: d.status,
   replacedById: d.replacedById || null,
   replacesId: d.replacesId || null,
+  amended: Boolean(d.amendSnapshot),
   ttd: d.ttd,
   nitku: d.form?.nitku || "-",
 });

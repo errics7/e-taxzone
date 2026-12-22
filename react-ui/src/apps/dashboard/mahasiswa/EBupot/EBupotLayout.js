@@ -12,6 +12,12 @@ import BuktiPotongSaya from "./BuktiPotongSaya";
 import MpFormPage from "./mp/MpFormPage";
 import { MpBelumTerbit, MpDiterbitkan, MpTidakValid } from "./mp/MpListPages";
 import { MP_ROOT, MP_MENU_LABEL, MP_MENU_TOOLTIP } from "./mp/mpConstants";
+import Bp21FormPage from "./bp21/Bp21FormPage";
+import { Bp21BelumTerbit, Bp21Diterbitkan, Bp21TidakValid } from "./bp21/Bp21ListPages";
+import { BP21_ROOT, BP21_MENU_LABEL, BP21_MENU_TOOLTIP, BP21_GROUP_LABEL } from "./bp21/bp21Constants";
+import Bpa1FormPage from "./bpa1/Bpa1FormPage";
+import { Bpa1BelumTerbit, Bpa1Diterbitkan, Bpa1TidakValid } from "./bpa1/Bpa1ListPages";
+import { BPA1_ROOT, BPA1_MENU_LABEL, BPA1_MENU_TOOLTIP } from "./bpa1/bpa1Constants";
 import { FOCUS } from "./ui";
 
 const ROOT = "/home/ebupot";
@@ -64,11 +70,13 @@ function SidebarGroup({ label, ariaLabel, tooltip, root, links, open, onToggle, 
  *  - accordion    : `bppuOpen`, milik EBupotLayout (diangkat ke atas agar tidak ter-reset
  *                   ketika drawer mobile dibuka/ditutup). Tidak pernah dipaksa terbuka oleh URL.
  */
-function Sidebar({ onNavigate, bppuOpen, onToggleBppu, mpOpen, onToggleMp, panelId = "sidebar-bppu" }) {
+function Sidebar({ onNavigate, bppuOpen, onToggleBppu, mpOpen, onToggleMp, bp21Open, onToggleBp21, bpa1Open, onToggleBpa1, panelId = "sidebar-bppu" }) {
   const { pathname } = useLocation();
   const taxpayer = useSelector(selectTaxpayerData);
   const inBppu = pathname.startsWith(`${ROOT}/bppu`);
   const inMp = pathname.startsWith(MP_ROOT);
+  const inBp21 = pathname.startsWith(BP21_ROOT);
+  const inBpa1 = pathname.startsWith(BPA1_ROOT);
 
   return (
     <div className="p-4">
@@ -91,6 +99,13 @@ function Sidebar({ onNavigate, bppuOpen, onToggleBppu, mpOpen, onToggleMp, panel
           inArea={inBppu} pathname={pathname} onNavigate={onNavigate} />
         <SidebarGroup label={MP_MENU_LABEL} ariaLabel="MP" tooltip={MP_MENU_TOOLTIP} root={MP_ROOT} links={BPPU_LINKS} open={mpOpen} onToggle={onToggleMp}
           panelId={`${panelId.replace("bppu", "mp")}`} inArea={inMp} pathname={pathname} onNavigate={onNavigate} />
+
+        <div className="text-xs font-medium text-gray-500 px-3 pt-3 pb-1">{BP21_GROUP_LABEL}</div>
+        <SidebarGroup label={BP21_MENU_LABEL} ariaLabel="BP21" tooltip={BP21_MENU_TOOLTIP} root={BP21_ROOT} links={BPPU_LINKS} open={bp21Open} onToggle={onToggleBp21}
+          panelId={`${panelId.replace("bppu", "bp21")}`} inArea={inBp21} pathname={pathname} onNavigate={onNavigate} />
+
+        <SidebarGroup label={BPA1_MENU_LABEL} ariaLabel="BPA1" tooltip={BPA1_MENU_TOOLTIP} root={BPA1_ROOT} links={BPPU_LINKS} open={bpa1Open} onToggle={onToggleBpa1}
+          panelId={`${panelId.replace("bppu", "bpa1")}`} inArea={inBpa1} pathname={pathname} onNavigate={onNavigate} />
       </nav>
     </div>
   );
@@ -111,10 +126,14 @@ export default function EBupotLayout() {
   const { pathname } = useLocation();
   const inBppu = pathname.startsWith(`${ROOT}/bppu`);
   const inMp = pathname.startsWith(MP_ROOT);
-  // Dua accordion terpisah (BPPU, MP), masing-masing awalnya terbuka. Setelahnya HANYA diubah klik pengguna,
+  const inBp21 = pathname.startsWith(BP21_ROOT);
+  const inBpa1 = pathname.startsWith(BPA1_ROOT);
+  // Tiga accordion terpisah (BPPU, MP), masing-masing awalnya terbuka. Setelahnya HANYA diubah klik pengguna,
   // kecuali saat pengguna baru masuk ke areanya dari luar (mis. lewat navbar) -> dibuka satu kali.
   const [bppuOpen, toggleBppu] = useAccordion(inBppu);
   const [mpOpen, toggleMp] = useAccordion(inMp);
+  const [bp21Open, toggleBp21] = useAccordion(inBp21);
+  const [bpa1Open, toggleBpa1] = useAccordion(inBpa1);
 
   return (
     <>
@@ -122,14 +141,14 @@ export default function EBupotLayout() {
         <div className="flex flex-1 min-w-0">
           {/* Sidebar desktop */}
           <aside className="hidden lg:block w-64 shrink-0 bg-white border-r border-gray-200">
-            <Sidebar bppuOpen={bppuOpen} onToggleBppu={toggleBppu} mpOpen={mpOpen} onToggleMp={toggleMp} />
+            <Sidebar bppuOpen={bppuOpen} onToggleBppu={toggleBppu} mpOpen={mpOpen} onToggleMp={toggleMp} bp21Open={bp21Open} onToggleBp21={toggleBp21} bpa1Open={bpa1Open} onToggleBpa1={toggleBpa1} />
           </aside>
 
           {/* Sidebar mobile (drawer sederhana) */}
           {mobileOpen && (
             <div className="lg:hidden fixed inset-0 z-40 flex">
               <div className="w-64 bg-white border-r border-gray-200 overflow-y-auto shadow-xl">
-                <Sidebar onNavigate={() => setMobileOpen(false)} bppuOpen={bppuOpen} onToggleBppu={toggleBppu} mpOpen={mpOpen} onToggleMp={toggleMp} panelId="sidebar-bppu-mobile" />
+                <Sidebar onNavigate={() => setMobileOpen(false)} bppuOpen={bppuOpen} onToggleBppu={toggleBppu} mpOpen={mpOpen} onToggleMp={toggleMp} bp21Open={bp21Open} onToggleBp21={toggleBp21} bpa1Open={bpa1Open} onToggleBpa1={toggleBpa1} panelId="sidebar-bppu-mobile" />
               </div>
               <button type="button" aria-label="Tutup menu" className="flex-1 bg-black/40" onClick={() => setMobileOpen(false)} />
             </div>
@@ -160,6 +179,22 @@ export default function EBupotLayout() {
               <Route exact path={`${MP_ROOT}/belum-terbit`} component={MpBelumTerbit} />
               <Route exact path={`${MP_ROOT}/diterbitkan`} component={MpDiterbitkan} />
               <Route exact path={`${MP_ROOT}/tidak-valid`} component={MpTidakValid} />
+              <Route exact path={BP21_ROOT} render={() => <Redirect to={`${BP21_ROOT}/belum-terbit`} />} />
+              <Route exact path={`${BP21_ROOT}/formulir/baru`} render={() => <Bp21FormPage mode="create" />} />
+              <Route exact path={`${BP21_ROOT}/formulir/:id/ubah`} render={() => <Bp21FormPage key="edit" mode="edit" />} />
+              <Route exact path={`${BP21_ROOT}/formulir/:id/ganti`} render={() => <Bp21FormPage key="amend" mode="amend" />} />
+              <Route exact path={`${BP21_ROOT}/formulir/:id`} render={() => <Bp21FormPage key="view" mode="view" />} />
+              <Route exact path={`${BP21_ROOT}/belum-terbit`} component={Bp21BelumTerbit} />
+              <Route exact path={`${BP21_ROOT}/diterbitkan`} component={Bp21Diterbitkan} />
+              <Route exact path={`${BP21_ROOT}/tidak-valid`} component={Bp21TidakValid} />
+              <Route exact path={BPA1_ROOT} render={() => <Redirect to={`${BPA1_ROOT}/belum-terbit`} />} />
+              <Route exact path={`${BPA1_ROOT}/formulir/baru`} render={() => <Bpa1FormPage mode="create" />} />
+              <Route exact path={`${BPA1_ROOT}/formulir/:id/ubah`} render={() => <Bpa1FormPage key="edit" mode="edit" />} />
+              <Route exact path={`${BPA1_ROOT}/formulir/:id/ganti`} render={() => <Bpa1FormPage key="amend" mode="amend" />} />
+              <Route exact path={`${BPA1_ROOT}/formulir/:id`} render={() => <Bpa1FormPage key="view" mode="view" />} />
+              <Route exact path={`${BPA1_ROOT}/belum-terbit`} component={Bpa1BelumTerbit} />
+              <Route exact path={`${BPA1_ROOT}/diterbitkan`} component={Bpa1Diterbitkan} />
+              <Route exact path={`${BPA1_ROOT}/tidak-valid`} component={Bpa1TidakValid} />
               <Route exact path={`${ROOT}/bukti-potong-saya`} component={BuktiPotongSaya} />
               <Route path="*" render={() => <Redirect to={`${ROOT}/bppu/belum-terbit`} />} />
             </Switch>

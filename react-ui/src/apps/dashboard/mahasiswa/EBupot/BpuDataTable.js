@@ -41,7 +41,7 @@ export default function BpuDataTable({
   variant, columns, rows, state, selectable, selected, onToggleRow, onTogglePage,
   sort, onSort, filters, onFilter, showFilters, statusOptions, emptyText,
   onDetail, onEdit, onAmend, onDownload, onRetry, skeletonRows, dynamicOptions,
-  label = "Tabel BPPU, dapat digulir horizontal",
+  label = "Tabel BPPU, dapat digulir horizontal", showDownload = true,
 }) {
   const colCount = columns.length + 1 + (selectable ? 1 : 0);
   const allOnPage = rows.length > 0 && rows.every((r) => selected.includes(r.id));
@@ -196,7 +196,7 @@ export default function BpuDataTable({
                           </button>
                         );
                       })()}
-                      {variant === "diterbitkan" && canDownload(row.status) && (
+                      {showDownload && variant === "diterbitkan" && canDownload(row.status) && (
                         <button type="button" onClick={() => onDownload(row)} title="Download" aria-label={`Download ${row.nomor}`}
                           className={`p-1.5 text-green-600 hover:bg-green-100 rounded transition-colors ${FOCUS}`}>
                           <GetApp sx={{ fontSize: 18 }} />

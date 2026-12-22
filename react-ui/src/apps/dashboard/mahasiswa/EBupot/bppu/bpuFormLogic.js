@@ -111,8 +111,7 @@ export const validateDraft = (form, now = new Date()) => {
 export const validateSubmit = (form, now = new Date()) => {
   const e = validateDraft(form, now);
   const req = (key, msg) => { if (!e[key] && (form[key] === "" || form[key] === null || form[key] === undefined)) e[key] = msg; };
-  req("masaPajak", "Masa Pajak wajib dipilih.");
-  req("tahun", "Tahun wajib dipilih.");
+  if (!e.masaPajak && (!form.masaPajak || !form.tahun)) e.masaPajak = "Masa Pajak wajib dipilih."; // bulan & tahun dipilih bersama
   if (!String(form.nomorIdentitasWp).trim()) e.nomorIdentitasWp = "Nomor Identitas WP wajib diisi.";
   if (!String(form.nama).trim()) e.nama = "Nama wajib diisi.";
   req("fasilitas", "Fasilitas Pajak wajib dipilih.");

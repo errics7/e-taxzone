@@ -1,4 +1,5 @@
 import { MP_TAX_OBJECT_MASTER } from "./mpTaxObjectMaster";
+import { MP_PTKP_OPTIONS } from "./mpPtkpOptions";
 
 const clone = (o) => ({ ...o });
 
@@ -13,9 +14,9 @@ export const getMpTaxObjectByCode = (code) => {
   return o ? clone(o) : null;
 };
 
-/** Penyedia master default (simulasi). Status PTKP & NITKU TIDAK tersedia sampai backend terhubung. */
+/** Penyedia master default (data frontend sementara). Status PTKP: 8 pilihan dari client. NITKU TIDAK tersedia sampai backend terhubung. */
 export const mpMasterProvider = {
   getTaxObjects: async (facility) => ({ available: true, simulation: true, items: getMpTaxObjectsByFacility(facility) }),
-  getPtkpOptions: async () => ({ available: false, items: [] }),
+  getPtkpOptions: async () => ({ available: true, simulation: true, items: MP_PTKP_OPTIONS.map((o) => ({ ...o })) }),
   getNitkuOptions: async () => ({ available: false, items: [] }),
 };

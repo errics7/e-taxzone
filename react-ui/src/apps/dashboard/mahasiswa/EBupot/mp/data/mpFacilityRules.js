@@ -14,7 +14,7 @@ export const PLACEHOLDER_NOTE = "Nilai 0 bersifat sementara, menunggu konfirmasi
 
 export const MP_FACILITY_RULES = {
   [FACILITY.OTHER]: {
-    editable: { objek: true, bruto: true, tarif: true, pph: true },
+    editable: { objek: true, bruto: true, tarif: true, pph: false }, // PPh dihitung otomatis
     reset: { tarif: null, pph: null },
   },
   [FACILITY.DTP]: {

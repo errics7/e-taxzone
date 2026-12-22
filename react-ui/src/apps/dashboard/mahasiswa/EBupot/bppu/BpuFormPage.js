@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, Prompt, useHistory, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
-  BULAN, FACILITY, FACILITY_OPTIONS, DOCUMENT_TYPES, ROUTES, VARIANTS, canEdit, canAmend, getTaxYearOptions, variantOfStatus,
+  FACILITY, FACILITY_OPTIONS, DOCUMENT_TYPES, ROUTES, VARIANTS, canEdit, canAmend, getMasaPajakOptions, masaPajakKey, masaPajakLabel, variantOfStatus,
 } from "../bpuConstants";
 import {
   emptyForm, applyFacility, applyTaxObject, setDpp, setTarif, isTarifReadOnly, validateDraft, validateSubmit, todayIso,
@@ -11,9 +11,6 @@ import { ebupotService } from "./bppuService";
 import Combobox from "../Combobox";
 import { FormSection, FieldRow, TextInput, MoneyInput, PercentInput, DateField, describe } from "../BpuFormFields";
 import { ConfirmDialog } from "../BpuDialogs";
-import SignDocumentDialog from "../SignDocumentDialog";
-import { notifySuccess } from "../notify";
-import { SIGN_MODE, SIGN_COPY } from "../bpuSignLogic";
 import { BTN_PRIMARY, BTN_OUTLINE, FOCUS } from "../ui";
 
 const LEAVE_MSG = "Perubahan belum disimpan. Tinggalkan halaman ini?";
@@ -23,6 +20,7 @@ export default function BpuFormPage({ mode }) {
   const { id } = useParams();
   const history = useHistory();
   const readOnly = mode === "view";
+  const lockInfo = mode === "amend"; // Informasi Umum tidak dapat diubah saat Amend
   const [form, setForm] = useState(emptyForm);
   const [initialJson, setInitialJson] = useState(JSON.stringify(emptyForm()));
   const [doc, setDoc] = useState(null);
@@ -31,12 +29,11 @@ export default function BpuFormPage({ mode }) {
   const [saving, setSaving] = useState(null); // null | 'draft' | 'submit'
   const [serverError, setServerError] = useState("");
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [signOpen, setSignOpen] = useState(false);
   const [master, setMaster] = useState({ facility: "", status: "idle", items: [] }); // idle|loading|ready|unavailable|error
   const leaving = useRef(false);
   const now = useMemo(() => new Date(), []);
   const today = todayIso(now);
-  const years = useMemo(() => getTaxYearOptions(now), [now]);
+  const masaOptions = useMemo(() => getMasaPajakOptions(now), [now]);
 
   const dirty = !readOnly && JSON.stringify(form) !== initialJson;
 
@@ -108,7 +105,7 @@ export default function BpuFormPage({ mode }) {
 
   /* ---- simpan ---- */
   const focusFirst = (errs) => {
-    const order = ["masaPajak", "tahun", "nomorIdentitasWp", "nama", "fasilitas", "namaObjekPajakId", "dpp", "tarif", "jenisDokumen", "nomorDokumen", "tanggalDokumen"];
+    const order = ["masaPajak", "nomorIdentitasWp", "nama", "fasilitas", "namaObjekPajakId", "dpp", "tarif", "jenisDokumen", "nomorDokumen", "tanggalDokumen"];
     const k = order.find((x) => errs[x]);
     const el = k && document.getElementById(`f-${k}`);
     if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
@@ -123,11 +120,14 @@ export default function BpuFormPage({ mode }) {
       setTimeout(() => focusFirst(errs), 0);
       return;
     }
-    if (mode === "amend") { setSignOpen(true); return; } // Amend: validasi lengkap, lalu tanda tangan ulang
     setSaving(kind);
     try {
-      const saved = kind === "submit" ? await ebupotService.submit(form, doc?.id) : await ebupotService.saveDraft(form, doc?.id);
-      toast.success(kind === "submit" ? "Bukti pemotongan disimpan dengan status Siap Ditandatangani." : "Konsep bukti pemotongan disimpan.");
+      // Amend: Konfirmasi HANYA menyimpan perubahan dan mengembalikan dokumen ke Belum Terbit (tanpa Sign Document).
+      // Penandatanganan dilakukan nanti lewat tombol Terbitkan yang sudah ada.
+      const saved = mode === "amend" ? await ebupotService.submitAmendment(doc.id, form)
+        : kind === "submit" ? await ebupotService.submit(form, doc?.id) : await ebupotService.saveDraft(form, doc?.id);
+      toast.success(mode === "amend" ? "Perubahan disimpan. Dokumen kembali ke Belum Terbit dan siap diterbitkan."
+        : kind === "submit" ? "Bukti pemotongan disimpan dengan status Siap Ditandatangani." : "Konsep bukti pemotongan disimpan.");
       leaving.current = true;
       history.push(ROUTES.list("belum-terbit"), { saved: { id: saved.id, masaPajak: form.masaPajak, tahun: form.tahun } });
     } catch (e) {
@@ -137,14 +137,6 @@ export default function BpuFormPage({ mode }) {
     }
   };
 
-  // Resolve hanya jika backend sukses membuat dokumen pengganti; bila gagal, dokumen asli tidak disentuh.
-  const confirmAmendSign = async (signature) => {
-    await ebupotService.amend(doc.id, form, signature);
-    leaving.current = true;
-    setSignOpen(false);
-    notifySuccess(SIGN_COPY[SIGN_MODE.AMEND].success);
-    history.push(ROUTES.list("diterbitkan"));
-  };
 
   /* ---- tampilan status muat ---- */
   const crumbLast = mode === "create" ? "Buat" : mode === "edit" ? "Ubah" : mode === "amend" ? "Ganti" : "Lihat";
@@ -183,7 +175,6 @@ export default function BpuFormPage({ mode }) {
   const lockNoFacility = !readOnly && !form.fasilitas;
   const lockNoDocType = !readOnly && !form.jenisDokumen;
   const objectDisabled = !form.fasilitas || form.fasilitas === FACILITY.DTP;
-  const nameOfMonth = form.masaPajak ? BULAN[form.masaPajak - 1] : "";
 
   return (
     <div className="p-4 md:p-6">
@@ -197,7 +188,7 @@ export default function BpuFormPage({ mode }) {
       )}
       {mode === "amend" && (
         <p className="mb-4 text-sm text-gray-700 bg-yellow-50 border border-yellow-300 rounded-lg px-4 py-2" role="status">
-          Mode ganti: data bukti pemotongan{doc?.nomorPemotongan ? ` ${doc.nomorPemotongan}` : ""} sudah dimuat. Dokumen asli tidak berubah sampai penandatanganan dokumen pengganti berhasil.
+          Mode ganti: data bukti pemotongan{doc?.nomorPemotongan ? ` ${doc.nomorPemotongan}` : ""} sudah dimuat. Setelah Update, dokumen kembali ke Belum Terbit dan baru ditandatangani saat Anda menekan Terbitkan.
         </p>
       )}
       {serverError && <p role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2">{serverError}</p>}
@@ -205,21 +196,17 @@ export default function BpuFormPage({ mode }) {
       <form noValidate onSubmit={(ev) => ev.preventDefault()}>
         <FormSection title="Informasi Umum">
           <FieldRow id="f-masaPajak" label="Masa Pajak" required error={e.masaPajak}>
-            <Combobox id="f-masaPajak" value={form.masaPajak} valueLabel={nameOfMonth} readOnly={readOnly} invalid={!!e.masaPajak} describedBy={ids("masaPajak")}
-              options={BULAN.map((b, i) => ({ value: i + 1, label: b }))} onChange={(v) => patch("masaPajak", v)} />
-          </FieldRow>
-          <FieldRow id="f-tahun" label="Tahun" required error={e.tahun}>
-            <Combobox id="f-tahun" value={form.tahun} valueLabel={form.tahun ? String(form.tahun) : ""} readOnly={readOnly} invalid={!!e.tahun} describedBy={ids("tahun")}
-              options={years.map((y) => ({ value: y, label: String(y) }))} onChange={(v) => patch("tahun", v)} />
+            <Combobox id="f-masaPajak" value={masaPajakKey(form.masaPajak, form.tahun)} valueLabel={masaPajakLabel(form.masaPajak, form.tahun)} readOnly={readOnly} disabled={lockInfo} invalid={!!e.masaPajak} describedBy={ids("masaPajak")}
+              options={masaOptions} onChange={(v) => { const o = masaOptions.find((x) => x.value === v); setForm((f) => ({ ...f, masaPajak: o ? o.bulan : null, tahun: o ? o.tahun : null })); }} />
           </FieldRow>
           <FieldRow id="f-status" label="Status" required>
             <TextInput id="f-status" value="NORMAL" disabled onChange={() => {}} />
           </FieldRow>
           <FieldRow id="f-nomorIdentitasWp" label="Nomor Identitas WP" required error={e.nomorIdentitasWp}>
-            <TextInput id="f-nomorIdentitasWp" value={form.nomorIdentitasWp} readOnly={readOnly} invalid={!!e.nomorIdentitasWp} describedBy={ids("nomorIdentitasWp")} maxLength={30} onChange={(v) => patch("nomorIdentitasWp", v)} />
+            <TextInput id="f-nomorIdentitasWp" value={form.nomorIdentitasWp} readOnly={readOnly} disabled={lockInfo} invalid={!!e.nomorIdentitasWp} describedBy={ids("nomorIdentitasWp")} maxLength={30} onChange={(v) => patch("nomorIdentitasWp", v)} />
           </FieldRow>
           <FieldRow id="f-nama" label="Nama" required error={e.nama}>
-            <TextInput id="f-nama" value={form.nama} readOnly={readOnly} invalid={!!e.nama} describedBy={ids("nama")} onChange={(v) => patch("nama", v)} />
+            <TextInput id="f-nama" value={form.nama} readOnly={readOnly} disabled={lockInfo} invalid={!!e.nama} describedBy={ids("nama")} onChange={(v) => patch("nama", v)} />
           </FieldRow>
           <FieldRow id="f-nitkuPenerima" label="NITKU/Nomor Identitas Subunit Organisasi Penerima Penghasilan" required>
             <TextInput id="f-nitkuPenerima" value={form.nitkuPenerima} disabled onChange={() => {}} />
@@ -271,7 +258,7 @@ export default function BpuFormPage({ mode }) {
         <div className="flex flex-wrap justify-end gap-2 mt-6 mb-2">
           {!readOnly && (
             <>
-              <button type="button" className={BTN_PRIMARY} disabled={!!saving} onClick={() => run("submit")}>{saving === "submit" ? "Menyimpan..." : "Submit"}</button>
+              <button type="button" className={BTN_PRIMARY} disabled={!!saving} onClick={() => run("submit")}>{saving === "submit" ? "Menyimpan..." : mode === "amend" ? "Update" : "Submit"}</button>
               {mode !== "amend" && (
                 <button type="button" className={BTN_OUTLINE} disabled={!!saving} onClick={() => run("draft")}>{saving === "draft" ? "Menyimpan..." : "Simpan Konsep"}</button>
               )}
@@ -282,13 +269,12 @@ export default function BpuFormPage({ mode }) {
         {!readOnly && (
           <p className="text-xs text-gray-500 text-right">
             {mode === "amend"
-              ? "Submit memvalidasi isian lalu membuka penandatanganan dokumen pengganti."
+              ? "Update menyimpan perubahan dan mengembalikan dokumen ke Belum Terbit. Penandatanganan dilakukan lewat tombol Terbitkan."
               : "Submit menyimpan dokumen sebagai Siap Ditandatangani. Penerbitan dilakukan lewat tombol Terbitkan di daftar Belum Terbit."}
           </p>
         )}
       </form>
 
-      <SignDocumentDialog open={signOpen} mode={SIGN_MODE.AMEND} count={1} service={ebupotService} onConfirm={confirmAmendSign} onClose={() => setSignOpen(false)} />
       <ConfirmDialog open={confirmLeave} title="Tinggalkan halaman?" tone="danger" confirmLabel="Tinggalkan" onClose={() => setConfirmLeave(false)}
         onConfirm={() => { setConfirmLeave(false); goList(); }}>
         <p>Ada perubahan yang belum disimpan. Jika Anda meninggalkan halaman ini, perubahan tersebut akan hilang.</p>

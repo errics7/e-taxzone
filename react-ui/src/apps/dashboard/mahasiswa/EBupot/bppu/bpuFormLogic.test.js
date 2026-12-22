@@ -74,7 +74,7 @@ describe("validasi", () => {
   test("Simpan Konsep: form kosong lolos", () => { expect(validateDraft(emptyForm())).toEqual({}); });
   test("Submit: form kosong menghasilkan error semua field wajib input", () => {
     const e = validateSubmit(emptyForm());
-    ["masaPajak","tahun","nomorIdentitasWp","nama","fasilitas","namaObjekPajakId","dpp","tarif","jenisDokumen","nomorDokumen","tanggalDokumen"].forEach((k) => expect(e[k]).toBeTruthy());
+    ["masaPajak","nomorIdentitasWp","nama","fasilitas","namaObjekPajakId","dpp","tarif","jenisDokumen","nomorDokumen","tanggalDokumen"].forEach((k) => expect(e[k]).toBeTruthy());
     expect(e.nitkuPenerima).toBeUndefined();
   });
   test("Submit: form lengkap lolos dan payload bersih", () => {
@@ -128,4 +128,26 @@ describe("service", () => {
     await ebupotService.removeDocuments([a.id]);
     expect(await ebupotService.listDocuments("belum-terbit")).toHaveLength(1);
   });
+});
+
+describe("Masa Pajak gabungan Bulan+Tahun", () => {
+  const { getMasaPajakOptions } = require("../bpuConstants");
+  test("dua tahun, terbaru di atas, mengikuti tahun berjalan", () => {
+    const o = getMasaPajakOptions(new Date("2026-12-21"));
+    expect(o).toHaveLength(24);
+    expect(o[0].label).toBe("Desember 2026");
+    expect(o[1].label).toBe("November 2026");
+    expect(o[23].label).toBe("Januari 2025");
+    const n = getMasaPajakOptions(new Date("2027-03-01"));
+    expect(n[0].label).toBe("Desember 2027");
+    expect(n[23].label).toBe("Januari 2026");
+    expect(o[0]).toMatchObject({ bulan: 12, tahun: 2026 });
+  });
+});
+
+test("status BPPU selalu NORMAL pada form dan payload; PPh otomatis DPP x tarif", () => {
+  const { emptyForm, toPayload, calculatePph } = require("./bpuFormLogic");
+  expect(emptyForm().status).toBe("NORMAL");
+  expect(toPayload(emptyForm(), "Draft").informasiUmum.statusBupot).toBe("NORMAL");
+  expect(calculatePph(10000000, 2)).toBe(200000);
 });

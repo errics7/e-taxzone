@@ -45,6 +45,8 @@ import {
   selectHasMultipleSptTypes
 } from '../../../redux/sptSlice';
 import { MP_MENU_TOOLTIP } from '../mahasiswa/EBupot/mp/mpConstants';
+import { BP21_MENU_TOOLTIP, BP21_MENU_LABEL, BP21_GROUP_LABEL } from '../mahasiswa/EBupot/bp21/bp21Constants';
+import { BPA1_MENU_TOOLTIP, BPA1_MENU_LABEL } from '../mahasiswa/EBupot/bpa1/bpa1Constants';
 
 const Navbar = () => {
   const dispatch = useDispatch();
@@ -75,6 +77,21 @@ const Navbar = () => {
     setEbupotOpen(false);
     setMobileMenuOpen(false);
     router.push('/home/ebupot/mp/belum-terbit');
+  };
+  const goBp21 = () => {
+    setEbupotOpen(false);
+    setMobileMenuOpen(false);
+    router.push('/home/ebupot/bp21/belum-terbit');
+  };
+  const goBpa1 = () => {
+    setEbupotOpen(false);
+    setMobileMenuOpen(false);
+    router.push('/home/ebupot/bpa1/belum-terbit');
+  };
+  const efakturActive = pathname.startsWith('/home/efaktur');
+  const goEfaktur = () => {
+    setMobileMenuOpen(false);
+    router.push('/home/efaktur/dasbor');
   };
   const [availableAccounts, setAvailableAccounts] = useState([]);
   const [currentAccount, setCurrentAccount] = useState(null);
@@ -547,9 +564,40 @@ const Navbar = () => {
                       Bukti Pemotongan Bulanan Pegawai Tetap
                     </MenuItem>
                   </Tooltip>
+                  <Box role="presentation" sx={{ px: 2, pt: 1, pb: 0.5, fontSize: '0.75rem', color: '#6B7280', fontWeight: 600, borderTop: '1px solid rgba(0,0,0,0.08)', mt: 0.5 }}>
+                    {BP21_GROUP_LABEL}
+                  </Box>
+                  <Tooltip title={BP21_MENU_TOOLTIP} placement="right" arrow>
+                    <MenuItem role="menuitem" onClick={goBp21} sx={{ py: 1.25, px: 2, fontSize: '0.9rem', color: '#1F2937', '&:hover': { bgcolor: '#F3F4F6' } }}>
+                      {BP21_MENU_LABEL}
+                    </MenuItem>
+                  </Tooltip>
+                  <Tooltip title={BPA1_MENU_TOOLTIP} placement="right" arrow>
+                    <MenuItem role="menuitem" onClick={goBpa1} sx={{ py: 1.25, px: 2, fontSize: '0.9rem', color: '#1F2937', '&:hover': { bgcolor: '#F3F4F6' } }}>
+                      {BPA1_MENU_LABEL}
+                    </MenuItem>
+                  </Tooltip>
                 </Box>
               )}
             </Box>
+          )}
+
+          {/* E-Faktur — menu langsung (desktop), di sebelah E-Bupot */}
+          {!isMobile && (
+            <Button
+              onClick={goEfaktur}
+              sx={{
+                color: 'white',
+                textTransform: 'none',
+                fontSize: '0.85rem',
+                borderBottom: efakturActive ? '2px solid #FFA500' : '2px solid transparent',
+                borderRadius: 0,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
+                '&:focus-visible': { outline: '2px solid #FFA500', outlineOffset: '-2px' }
+              }}
+            >
+              E-Faktur
+            </Button>
           )}
 
           {/* SPT Button - Simple navigation without dropdown */}
@@ -660,6 +708,48 @@ const Navbar = () => {
               }}
             >
               E-Bupot › Bukti Pemotongan Bulanan Pegawai Tetap
+            </Button>
+
+            <Button
+              fullWidth
+              onClick={goBp21}
+              sx={{
+                color: 'white',
+                justifyContent: 'flex-start',
+                textTransform: 'none',
+                mb: 1,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
+              }}
+            >
+              E-Bupot › {BP21_GROUP_LABEL} › {BP21_MENU_LABEL}
+            </Button>
+
+            <Button
+              fullWidth
+              onClick={goBpa1}
+              sx={{
+                color: 'white',
+                justifyContent: 'flex-start',
+                textTransform: 'none',
+                mb: 1,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
+              }}
+            >
+              E-Bupot › {BPA1_MENU_LABEL}
+            </Button>
+
+            <Button
+              fullWidth
+              onClick={goEfaktur}
+              sx={{
+                color: 'white',
+                justifyContent: 'flex-start',
+                textTransform: 'none',
+                mb: 1,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
+              }}
+            >
+              E-Faktur
             </Button>
 
             <Button
