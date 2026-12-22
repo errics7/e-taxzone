@@ -519,6 +519,24 @@ const Navbar = () => {
             ))}
           </Menu>
 
+          {/* E-Faktur — menu langsung (desktop), di sebelah kiri E-Bupot */}
+          {!isMobile && (
+            <Button
+              onClick={goEfaktur}
+              sx={{
+                color: 'white',
+                textTransform: 'none',
+                fontSize: '0.85rem',
+                borderBottom: efakturActive ? '2px solid #FFA500' : '2px solid transparent',
+                borderRadius: 0,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
+                '&:focus-visible': { outline: '2px solid #FFA500', outlineOffset: '-2px' }
+              }}
+            >
+              E-Faktur
+            </Button>
+          )}
+
           {/* E-Bupot — dropdown hover (desktop) */}
           {!isMobile && (
             <Box
@@ -580,24 +598,6 @@ const Navbar = () => {
                 </Box>
               )}
             </Box>
-          )}
-
-          {/* E-Faktur — menu langsung (desktop), di sebelah E-Bupot */}
-          {!isMobile && (
-            <Button
-              onClick={goEfaktur}
-              sx={{
-                color: 'white',
-                textTransform: 'none',
-                fontSize: '0.85rem',
-                borderBottom: efakturActive ? '2px solid #FFA500' : '2px solid transparent',
-                borderRadius: 0,
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' },
-                '&:focus-visible': { outline: '2px solid #FFA500', outlineOffset: '-2px' }
-              }}
-            >
-              E-Faktur
-            </Button>
           )}
 
           {/* SPT Button - Simple navigation without dropdown */}
@@ -684,6 +684,20 @@ const Navbar = () => {
             
             <Button
               fullWidth
+              onClick={goEfaktur}
+              sx={{
+                color: 'white',
+                justifyContent: 'flex-start',
+                textTransform: 'none',
+                mb: 1,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
+              }}
+            >
+              E-Faktur
+            </Button>
+
+            <Button
+              fullWidth
               onClick={goBppu}
               sx={{
                 color: 'white',
@@ -736,20 +750,6 @@ const Navbar = () => {
               }}
             >
               E-Bupot › {BPA1_MENU_LABEL}
-            </Button>
-
-            <Button
-              fullWidth
-              onClick={goEfaktur}
-              sx={{
-                color: 'white',
-                justifyContent: 'flex-start',
-                textTransform: 'none',
-                mb: 1,
-                '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
-              }}
-            >
-              E-Faktur
             </Button>
 
             <Button
