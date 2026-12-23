@@ -1,4 +1,4 @@
-import { configureTaxRules, getTaxRule, SCREENSHOT_RULES } from "./keluaranTaxRules";
+import { configureTaxRules, getTaxRule, SCREENSHOT_DEFAULT_RULE } from "./keluaranTaxRules";
 import { calcLine, calcTotals, grossOf } from "./keluaranCalculation";
 import {
   emptyKeluaranForm, setUangMuka, setPelunasan, derivePeriod, changeKode, hasSpecialData, validateDraft, validateSubmit, validateItem, newItem, buildPayload, getCalc,
@@ -12,7 +12,7 @@ const item = (o = {}) => ({ ...newItem(), nama: "X", hargaSatuan: 100000, kuanti
 const full = (o = {}) => f0(o);
 const f0 = (o = {}) => ({ ...emptyKeluaranForm("2026-12-06"), kodeTransaksi: "04", pembeli: { tin: "1234567890123456", nama: "PT A", alamat: "Jl", kodePos: "", email: "" }, items: [item()], ...o });
 
-afterEach(() => configureTaxRules(SCREENSHOT_RULES));
+afterEach(() => configureTaxRules([]));
 
 test("Uang Muka dan Pelunasan saling eksklusif", () => {
   let f = setUangMuka(emptyKeluaranForm(""), true);
@@ -34,26 +34,22 @@ test("aritmetika baris (screenshot: 100.000 x 123 - 100.000 = 12.200.000)", () =
   expect(l.available).toBe(false);
   expect(l.ppn).toBeNull();
 });
-test("aturan screenshot: 12.200.000 -> PPN 12% = 1.464.000, PPnBM 10% = 1.220.000; kode 04-10 tetap belum tersedia", () => {
-  const rule = getTaxRule("01", "2026-12-06");
+test("aturan screenshot berlaku default untuk semua kode & tanggal: 12.200.000 -> PPN 1.464.000, PPnBM 1.220.000", () => {
+  ["01", "04", "10", ""].forEach((k) => expect(getTaxRule(k, "2026-12-06")).toBe(SCREENSHOT_DEFAULT_RULE));
+  const rule = getTaxRule("04", "2026-12-06");
   expect(calcLine(item(), rule)).toMatchObject({ totalHarga: 12200000, dpp: 12200000, tarifPpn: 12, ppn: 1464000, ppnbm: 1220000, available: true });
   expect(calcLine(item({ hargaSatuan: 1000000, kuantitas: 1, diskon: 0, tarifPpnbm: 0 }), rule).ppn).toBe(120000);
-  ["04", "05", "06", "07", "08", "09", "10"].forEach((k) => expect(getTaxRule(k, "2026-12-06")).toBeNull());
-  expect(getTaxRule("01", "2024-12-31")).toBeNull();
-});
-test("tanpa aturan terverifikasi: PPN tidak dihitung dan submit diblokir", () => {
-  expect(getTaxRule("04", "2026-12-06")).toBeNull();
   const f = full();
-  expect(getCalc(f).available).toBe(false);
-  expect(validateSubmit(f).calc).toMatch(/belum tersedia/);
-  expect(buildPayload(f).calculation).toEqual({ available: false, verified: false });
+  expect(getCalc(f).available).toBe(true);
+  expect(validateSubmit(f).calc).toBeUndefined();
+  expect(buildPayload(f).calculation.available).toBe(true);
 });
-test("aturan hanya aktif bila verified:true dan dalam masa berlaku", () => {
+test("aturan khusus (configureTaxRules) menimpa default hanya bila verified:true dan dalam masa berlaku", () => {
   configureTaxRules([{ ...TEST_RULE, verified: false }]);
-  expect(getTaxRule("01", "2026-12-06")).toBeNull();
+  expect(getTaxRule("01", "2026-12-06")).toBe(SCREENSHOT_DEFAULT_RULE);
   configureTaxRules([{ ...TEST_RULE, berlakuSampai: "2026-06-30" }]);
-  expect(getTaxRule("01", "2026-12-06")).toBeNull();
-  expect(getTaxRule("01", "2026-03-01")).not.toBeNull();
+  expect(getTaxRule("01", "2026-12-06")).toBe(SCREENSHOT_DEFAULT_RULE);
+  expect(getTaxRule("01", "2026-03-01")).toMatchObject({ tarifPpnPersen: 10 });
 });
 test("mesin hitung dengan aturan uji (bilangan bulat, tanpa floating point)", () => {
   configureTaxRules([TEST_RULE]);
@@ -114,8 +110,8 @@ test("service: simpan konsep tidak menduplikasi, submit memberi nomor simulasi, 
   expect(await s.listDocuments({ masaPajak: 11 })).toHaveLength(0);
   expect(await s.listDocuments({ masaPajak: 12, tahun: 2026 })).toHaveLength(1);
 });
-test("service: submit ditolak tanpa aturan terkonfirmasi", async () => {
+test("service: submit ditolak bila data wajib kosong, dokumen tidak tersimpan", async () => {
   const s = createKeluaranService();
-  await expect(s.submitSimulation(buildPayload(full()))).rejects.toMatchObject({ details: expect.objectContaining({ calc: expect.any(String) }) });
+  await expect(s.submitSimulation(buildPayload(emptyKeluaranForm("2026-12-06")))).rejects.toMatchObject({ details: expect.objectContaining({ tin: expect.any(String) }) });
   expect(await s.listDocuments()).toHaveLength(0);
 });

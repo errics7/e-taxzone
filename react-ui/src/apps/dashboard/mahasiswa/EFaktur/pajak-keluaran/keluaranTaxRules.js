@@ -13,15 +13,14 @@
  * }
  */
 /**
- * ATURAN DARI SCREENSHOT REFERENSI (permintaan pengguna: "tampilkan sesuai screenshot"):
+ * ATURAN DEFAULT DARI SCREENSHOT REFERENSI (permintaan pengguna: "terapkan sesuai screenshot"):
  *  Jasa Kontruksi, 100.000 x 123, diskon 100.000 -> Total Harga/DPP 12.200.000, DPP Nilai Lain 12.200.000 (= DPP),
  *  Tarif PPN 12% -> PPN 1.464.000; Tarif PPnBM 10% -> PPnBM 1.220.000 (10% x DPP). Daftar: DPP 1.000.000 -> PPN 120.000 (12%).
- * Dipakai untuk kode 01, 02, 03 saja. Kode 04-10 TETAP belum tersedia (screenshot tidak memperlihatkannya).
- * Belum diverifikasi ke dasar hukum: tanggal mulai 2025-01-01 dan pembulatan HALF_UP adalah asumsi (perlu dikonfirmasi).
+ * Berlaku untuk SEMUA kode transaksi dan tanggal sampai ada aturan khusus (configureTaxRules) yang lebih spesifik.
+ * Belum diverifikasi ke dasar hukum; pembulatan HALF_UP adalah asumsi. Perlu dikonfirmasi per kode (04-10) dan per masa berlaku.
  */
-const SCREENSHOT_RULE = { berlakuMulai: "2025-01-01", verified: true, sumber: "Screenshot referensi simulasi (konfirmasi pengguna); dasar hukum belum diverifikasi", tarifPpnPersen: 12, ppnbmBerlaku: true, pembulatan: "HALF_UP" };
-export const SCREENSHOT_RULES = ["01", "02", "03"].map((kode) => ({ ...SCREENSHOT_RULE, kode }));
-let RULES = [...SCREENSHOT_RULES];
+export const SCREENSHOT_DEFAULT_RULE = { kode: "*", verified: true, sumber: "Screenshot referensi simulasi (konfirmasi pengguna); dasar hukum belum diverifikasi", tarifPpnPersen: 12, ppnbmBerlaku: true, pembulatan: "HALF_UP" };
+let RULES = [];
 
 /** Dipanggil saat aturan terverifikasi tersedia (mis. dimuat dari backend/konfigurasi). Hanya aturan verified:true yang dipakai. */
 export const configureTaxRules = (rules) => {
@@ -29,10 +28,8 @@ export const configureTaxRules = (rules) => {
 };
 
 export const getTaxRule = (kode, tanggalIso) => {
-  if (!kode || !/^\d{4}-\d{2}-\d{2}$/.test(tanggalIso || "")) return null;
-  return (
-    RULES.find((r) => r.kode === kode && r.berlakuMulai <= tanggalIso && (!r.berlakuSampai || tanggalIso <= r.berlakuSampai)) || null
-  );
+  const specific = RULES.find((r) => r.kode === kode && /^\d{4}-\d{2}-\d{2}$/.test(tanggalIso || "") && r.berlakuMulai <= tanggalIso && (!r.berlakuSampai || tanggalIso <= r.berlakuSampai));
+  return specific || SCREENSHOT_DEFAULT_RULE;
 };
 
 export const TAX_RULE_UNAVAILABLE_MESSAGE =
