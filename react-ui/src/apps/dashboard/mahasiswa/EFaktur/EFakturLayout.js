@@ -6,6 +6,8 @@ import { Menu as MenuIcon, Close } from "@mui/icons-material";
 import { selectTaxpayerData } from "../../../../redux/sptSlice";
 import EFakturDashboard from "./EFakturDashboard";
 import PajakKeluaranPage from "./pajak-keluaran/PajakKeluaranPage";
+import KeluaranFormPage from "./pajak-keluaran/KeluaranFormPage";
+import { KELUARAN_ROOT } from "./pajak-keluaran/keluaranConstants";
 import PajakMasukanPage from "./pajak-masukan/PajakMasukanPage";
 import { FOCUS } from "./ui";
 import { EFAKTUR_ROOT, EFAKTUR_ROUTES, SIDEBAR_GROUPS, NOT_AVAILABLE_TOOLTIP } from "./efakturConstants";
@@ -35,7 +37,7 @@ function Sidebar({ onNavigate }) {
               {g.items.map((it) => {
                 // Pajak Keluaran/Masukan "DOKUMEN LAINNYA" memakai label sama dengan "E-FAKTUR": hanya item bertanda `to` yang aktif.
                 if (it.to) {
-                  const active = pathname === it.to;
+                  const active = pathname === it.to || (it.to === KELUARAN_ROOT && pathname.startsWith(`${KELUARAN_ROOT}/`));
                   return <li key={it.label}><NavLink to={it.to} onClick={onNavigate} className={itemCls(active)} isActive={() => active} aria-current={active ? "page" : undefined}>{it.label}</NavLink></li>;
                 }
                 return (
@@ -79,6 +81,9 @@ export default function EFakturLayout() {
             <Route exact path={EFAKTUR_ROOT} render={() => <Redirect to={EFAKTUR_ROUTES.dasbor} />} />
             <Route exact path={EFAKTUR_ROUTES.dasbor} component={EFakturDashboard} />
             <Route exact path={EFAKTUR_ROUTES.keluaran} component={PajakKeluaranPage} />
+            <Route exact path={`${KELUARAN_ROOT}/formulir/baru`} render={() => <KeluaranFormPage key="create" mode="create" />} />
+            <Route exact path={`${KELUARAN_ROOT}/formulir/:id/ubah`} render={() => <KeluaranFormPage key="edit" mode="edit" />} />
+            <Route exact path={`${KELUARAN_ROOT}/formulir/:id`} render={() => <KeluaranFormPage key="view" mode="view" />} />
             <Route exact path={EFAKTUR_ROUTES.masukan} component={PajakMasukanPage} />
             <Route path="*" render={() => <Redirect to={EFAKTUR_ROUTES.dasbor} />} />
           </Switch>
