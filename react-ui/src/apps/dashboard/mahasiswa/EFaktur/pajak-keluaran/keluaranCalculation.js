@@ -27,17 +27,20 @@ export const calcLine = (item, rule) => {
   const totalHarga = grossOf(item);
   const diskon = Math.round(Number(item.diskon) || 0);
   const nilaiBaris = totalHarga - diskon; // = Total Harga (setelah diskon, sesuai screenshot) = DPP
-  const base = { bruto: totalHarga, totalHarga: nilaiBaris, diskon, dpp: nilaiBaris, available: false, dppNilaiLain: null, tarifPpn: null, ppn: null, ppnbm: null };
+  const base = { bruto: totalHarga, dppLainManual: item.dppLainManual === true, totalHarga: nilaiBaris, diskon, dpp: nilaiBaris, available: false, dppNilaiLain: null, tarifPpn: null, ppn: null, ppnbm: null };
   if (!rule || nilaiBaris < 0) return base;
   const mode = rule.pembulatan === "DOWN" ? "DOWN" : "HALF_UP";
   const dppBig = BigInt(nilaiBaris);
-  const nl = rule.dppNilaiLain ? roundDiv(dppBig * BigInt(rule.dppNilaiLain.pembilang), BigInt(rule.dppNilaiLain.penyebut), mode) : null;
-  const ppnBase = nl === null ? dppBig : nl;
+  // DPP Lainnya: manual (checkbox) -> nilai yang diisi pengguna; otomatis -> mengikuti DPP (atau pecahan aturan bila ada).
+  // PPN SELALU dihitung dari DPP Lainnya, bukan dari DPP.
+  const manual = item.dppLainManual === true;
+  const nl = manual ? toInt(item.dppLain) : rule.dppNilaiLain ? roundDiv(dppBig * BigInt(rule.dppNilaiLain.pembilang), BigInt(rule.dppNilaiLain.penyebut), mode) : dppBig;
+  const ppnBase = nl;
   const rateBp = BigInt(Math.round((Number(rule.tarifPpnPersen) || 0) * 100));
   const ppn = roundDiv(ppnBase * rateBp, BP, mode);
   const pbmBp = rule.ppnbmBerlaku ? BigInt(Math.round((Number(item.tarifPpnbm) || 0) * 100)) : 0n;
   const ppnbm = roundDiv(dppBig * pbmBp, BP, mode);
-  return { ...base, available: true, dppNilaiLain: nl === null ? null : Number(nl), tarifPpn: Number(rule.tarifPpnPersen), ppn: Number(ppn), ppnbm: Number(ppnbm) };
+  return { ...base, available: true, dppNilaiLain: Number(nl), tarifPpn: Number(rule.tarifPpnPersen), ppn: Number(ppn), ppnbm: Number(ppnbm) };
 };
 
 export const calcTotals = (items, rule) => {

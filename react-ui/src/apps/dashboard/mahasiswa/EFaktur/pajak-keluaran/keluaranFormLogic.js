@@ -1,7 +1,8 @@
 /** Logika form Faktur Pajak Keluaran (murni, tanpa React) agar dapat diuji. */
 import { BULAN } from "../../EBupot/bpuConstants";
-import { FIXED, KODE_CONFIG, SPECIAL_KEYS, STATUS } from "./keluaranConstants";
+import { FIXED, KODE_CONFIG, SPECIAL_KEYS, STATUS, PARTY } from "./keluaranConstants";
 import { getTaxRule } from "./keluaranTaxRules";
+import { normalizeNomor, isNomorComplete } from "./nomorFaktur";
 import { calcTotals, calcLine, grossOf } from "./keluaranCalculation";
 
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `i-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
@@ -9,12 +10,12 @@ export const emptySpecial = () => ({ referensiFasilitas: "", keteranganAktiva: "
 
 export const emptyKeluaranForm = (todayIso = "") => ({
   id: null, status: STATUS.DRAFT, nomorFaktur: "", uangMuka: false, pelunasan: false, kodeTransaksi: "", tanggalFaktur: todayIso,
-  referensi: "", alamatId: "", kodeBisnis: "",
+  referensi: "", alamatId: "", kodeBisnis: "", tipeFaktur: FIXED.tipeFaktur,
   pembeli: { tin: "", nama: "", alamat: "", kodePos: "", email: "" },
   khusus: emptySpecial(), items: [],
 });
 
-export const newItem = () => ({ id: newId(), tipe: "BARANG", nama: "", kodeItem: "", satuan: "", hargaSatuan: null, kuantitas: 1, diskon: null, tarifPpnbm: null });
+export const newItem = () => ({ id: newId(), tipe: "BARANG", nama: "", kodeItem: "", satuan: "", hargaSatuan: null, kuantitas: 1, diskon: null, dppLainManual: false, dppLain: null, tarifPpnbm: null });
 
 /** Uang Muka & Pelunasan saling eksklusif. */
 export const setUangMuka = (f, on) => ({ ...f, uangMuka: on, pelunasan: on ? false : f.pelunasan });
@@ -47,6 +48,8 @@ export const validateItem = (it, ctx = {}) => {
   if (ctx.satuanRequired && !it.satuan) e.satuan = "Satuan wajib dipilih.";
   if (ctx.kodeItemRequired && !it.kodeItem) e.kodeItem = "Kode Item wajib dipilih.";
   if (ctx.only && it.tipe !== ctx.only) e.tipe = "Kode transaksi ini hanya mengizinkan Barang.";
+  if (it.dppLainManual && (it.dppLain === null || it.dppLain === undefined || it.dppLain === "")) e.dppLain = "DPP Lainnya wajib diisi bila diisi manual.";
+  if (Number(it.dppLain) < 0) e.dppLain = "DPP Lainnya tidak boleh negatif.";
   if (Number(it.tarifPpnbm) < 0 || Number(it.tarifPpnbm) > 100) e.tarifPpnbm = "Tarif PPnBM harus 0–100%.";
   return e;
 };
@@ -55,6 +58,7 @@ export const validateItem = (it, ctx = {}) => {
 export const validateDraft = (f) => {
   const e = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.tanggalFaktur || "")) e.tanggalFaktur = "Tanggal Faktur wajib diisi (menentukan Masa & Tahun Pajak).";
+  if (normalizeNomor(f.nomorFaktur).length !== String(f.nomorFaktur || "").replace(/\D/g, "").length) e.nomorFaktur = "Nomor Faktur maksimal 17 digit angka.";
   if (f.pembeli.tin && !isValidTin(f.pembeli.tin)) e.tin = "Format TIN/NPWP-NIK tidak valid (15–16 digit angka).";
   if (f.pembeli.email && !isValidEmail(f.pembeli.email)) e.email = "Format email tidak valid.";
   return e;
@@ -62,10 +66,13 @@ export const validateDraft = (f) => {
 
 export const validateSubmit = (f, ctx = {}) => {
   const e = validateDraft(f);
+  // Keluaran: nomor dibuat sistem setelah Confirm Sign (kosong saat Submit/Draft). Masukan: nomor dari penjual, diisi pengguna (wajib lengkap).
+  if (ctx.nomorRequired && !isNomorComplete(f.nomorFaktur)) e.nomorFaktur = "Nomor Faktur wajib diisi 17 digit angka.";
   if (!f.kodeTransaksi) e.kodeTransaksi = "Kode Transaksi wajib dipilih.";
   if (!f.pembeli.tin) e.tin = "TIN / NPWP-NIK wajib diisi.";
-  if (!String(f.pembeli.nama).trim()) e.nama = "Nama Pembeli wajib diisi.";
-  if (!String(f.pembeli.alamat).trim()) e.alamatPembeli = "Alamat Pembeli wajib diisi.";
+  const pl = ctx.partyLabel || "Pembeli";
+  if (!String(f.pembeli.nama).trim()) e.nama = `Nama ${pl} wajib diisi.`;
+  if (!String(f.pembeli.alamat).trim()) e.alamatPembeli = `Alamat ${pl} wajib diisi.`;
   if (ctx.alamatRequired && !f.alamatId) e.alamatId = "Alamat wajib dipilih.";
   if (ctx.kodeBisnisRequired && !f.kodeBisnis) e.kodeBisnis = "Kode Bisnis wajib dipilih.";
   const cfg = KODE_CONFIG[f.kodeTransaksi];
@@ -78,18 +85,18 @@ export const validateSubmit = (f, ctx = {}) => {
 };
 
 /** Payload dokumen (satu bentuk untuk repositori/backend nanti). Nilai tetap & turunan DISIMPAN, bukan hanya ditampilkan. */
-export const buildPayload = (f) => {
+export const buildPayload = (f, kind = "keluaran") => {
   const p = derivePeriod(f.tanggalFaktur);
   const calc = getCalc(f);
   return {
     id: f.id || undefined,
     status: f.status,
-    nomorFaktur: f.nomorFaktur || "",
+    nomorFaktur: normalizeNomor(f.nomorFaktur), // disimpan HANYA angka (tanpa titik/strip); format hanya tampilan
     uangMuka: f.uangMuka, pelunasan: f.pelunasan,
     kodeTransaksi: f.kodeTransaksi, tanggalFaktur: f.tanggalFaktur,
-    tipeFaktur: FIXED.tipeFaktur, masaPajak: p.masaPajak, tahunPajak: p.tahunPajak,
+    tipeFaktur: f.tipeFaktur || FIXED.tipeFaktur, masaPajak: p.masaPajak, tahunPajak: p.tahunPajak,
     referensi: f.referensi, alamatId: f.alamatId, kodeBisnis: f.kodeBisnis,
-    pembeli: { ...f.pembeli, jenisIdentitas: FIXED.jenisIdentitas, negara: FIXED.negara },
+    [PARTY[kind].key]: { ...f.pembeli, jenisIdentitas: FIXED.jenisIdentitas, negara: FIXED.negara }, // form memakai kunci internal "pembeli" untuk lawan transaksi
     khusus: { ...f.khusus },
     items: f.items.map((it) => ({ ...it })),
     totals: {
@@ -101,11 +108,11 @@ export const buildPayload = (f) => {
   };
 };
 
-export const docToForm = (d) => ({
-  ...emptyKeluaranForm(""), id: d.id, status: d.status, nomorFaktur: d.nomorFaktur || "", uangMuka: !!d.uangMuka, pelunasan: !!d.pelunasan,
-  kodeTransaksi: d.kodeTransaksi || "", tanggalFaktur: d.tanggalFaktur || "", referensi: d.referensi || "", alamatId: d.alamatId || "", kodeBisnis: d.kodeBisnis || "",
-  pembeli: { tin: "", nama: "", alamat: "", kodePos: "", email: "", ...(d.pembeli || {}) },
-  khusus: { ...emptySpecial(), ...(d.khusus || {}) }, items: (d.items || []).map((i) => ({ ...i })),
+export const docToForm = (d, kind = "keluaran") => ({
+  ...emptyKeluaranForm(""), id: d.id, status: d.status, nomorFaktur: normalizeNomor(d.nomorFaktur), kredit: d.kredit || null, uangMuka: !!d.uangMuka, pelunasan: !!d.pelunasan,
+  kodeTransaksi: d.kodeTransaksi || "", tanggalFaktur: d.tanggalFaktur || "", referensi: d.referensi || "", alamatId: d.alamatId || "", kodeBisnis: d.kodeBisnis || "", tipeFaktur: d.tipeFaktur || FIXED.tipeFaktur,
+  pembeli: { tin: "", nama: "", alamat: "", kodePos: "", email: "", ...(d[PARTY[kind].key] || {}) },
+  riwayat: d.riwayat || [], validationErrors: d.validationErrors || [], khusus: { ...emptySpecial(), ...(d.khusus || {}) }, items: (d.items || []).map((i) => ({ ...i })),
 });
 
 export { calcLine };

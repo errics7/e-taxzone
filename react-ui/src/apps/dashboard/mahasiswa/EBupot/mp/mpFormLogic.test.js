@@ -224,8 +224,10 @@ describe("mpService", () => {
     const n = await repo.save({ status: STATUS.NORMAL, form: filled() });
     await expect(mpService.amend(n.id, filled(), sig)).resolves.toEqual({ ok: true });
     expect(calls).toHaveLength(1);
-    const r = await repo.save({ status: STATUS.NORMAL, replacedById: "z", form: filled() });
-    await expect(mpService.amend(r.id, filled(), sig)).rejects.toMatchObject({ message: expect.stringMatching(/1 kali/) });
+    const r = await repo.save({ status: STATUS.REPLACEMENT, replacedById: "z", form: filled() });
+    await expect(mpService.amend(r.id, filled(), sig)).resolves.toEqual({ ok: true });
+    const c = await repo.save({ status: STATUS.CANCELLED, form: filled() });
+    await expect(mpService.amend(c.id, filled(), sig)).rejects.toMatchObject({ message: expect.stringMatching(/Normal atau Pengganti/) });
   });
 });
 

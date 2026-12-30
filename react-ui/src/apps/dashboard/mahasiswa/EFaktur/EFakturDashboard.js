@@ -3,12 +3,12 @@ import { Link } from "react-router-dom";
 import { BULAN } from "../EBupot/bpuConstants";
 import { FIELD } from "./ui";
 import { EFAKTUR_SIM_NOTICE, EFAKTUR_ROUTES } from "./efakturConstants";
-import { keluaranService } from "./pajak-keluaran/keluaranService";
+import { keluaranService, masukanService } from "./pajak-keluaran/keluaranService";
 import { summarize } from "./dashboardLogic";
 import { rp } from "./EFakturFields";
 
 const pad = (n) => String(n).padStart(2, "0");
-const COLORS = { DRAFT: "#d97706", SIAP_DIPROSES: "#0284c7", DIPROSES: "#2563eb", DISETUJUI_SIMULASI: "#16a34a", TIDAK_VALID: "#dc2626", DIBATALKAN: "#6b7280" };
+const COLORS = { DRAFT: "#d97706", SIAP_DIPROSES: "#0284c7", DIPROSES: "#2563eb", APPROVED: "#16a34a", TIDAK_VALID: "#dc2626", DIBATALKAN: "#6b7280" };
 
 function Card({ title, children }) {
   return (
@@ -51,7 +51,7 @@ function ValueBars({ values }) {
   );
 }
 
-export default function EFakturDashboard({ service = keluaranService }) {
+export default function EFakturDashboard({ service = keluaranService, masukan = masukanService }) {
   const now = new Date();
   const [period, setPeriod] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
   const [docs, setDocs] = useState(null);
@@ -61,6 +61,13 @@ export default function EFakturDashboard({ service = keluaranService }) {
     service.listDocuments({ masaPajak: Number(m), tahun: Number(y) }).then((d) => alive && setDocs(d)).catch(() => alive && setDocs([]));
     return () => { alive = false; };
   }, [service, y, m]);
+  const [mdocs, setMdocs] = useState(null);
+  useEffect(() => {
+    let alive = true; setMdocs(null);
+    masukan.listDocuments({ masaPajak: Number(m), tahun: Number(y) }).then((d) => alive && setMdocs(d)).catch(() => alive && setMdocs([]));
+    return () => { alive = false; };
+  }, [masukan, y, m]);
+  const msum = mdocs ? summarize(mdocs) : null;
   const sum = docs ? summarize(docs) : null;
 
   return (
@@ -90,11 +97,18 @@ export default function EFakturDashboard({ service = keluaranService }) {
               <>
                 <ValueBars values={sum.values} />
                 {sum.excluded > 0 && <p className="text-xs text-amber-800 mt-3">{sum.excluded} faktur tidak ikut dihitung karena perhitungan pajaknya belum tersedia.</p>}
-                <p className="text-xs text-gray-500 mt-2">Faktur berstatus Dibatalkan tidak dihitung. Nilai ini ringkasan simulasi, bukan pelaporan SPT.</p>
+                <p className="text-xs text-gray-500 mt-2">Faktur berstatus Cancelled tidak dihitung. Nilai ini ringkasan simulasi, bukan pelaporan SPT.</p>
               </>
             )}
           </Card>
         </div>
+        <Card title="Dasbor Faktur Pajak Masukan">
+          {!msum ? <Empty text="Memuat…" /> : msum.total === 0 ? <Empty text="Belum ada faktur masukan pada periode ini." /> : (
+            <><p className="text-sm font-medium text-gray-800 mb-3">Total: {msum.total}</p><StatusPie items={msum.byStatus} total={msum.total} />
+              {msum.values && <p className="text-sm mt-3">PPN Masukan: <b className="tabular-nums">Rp {rp(msum.values.ppn)}</b></p>}
+              <p className="text-xs text-gray-500 mt-2">Ringkasan simulasi, bukan pelaporan SPT.</p></>
+          )}
+        </Card>
         <Card title="Dasbor Pembayaran sebelum Pelaporan SPT Masa PPN"><Empty /></Card>
         <p className="text-sm text-gray-600">Menu aktif tahap ini: <Link className="text-blue-900 underline" to={EFAKTUR_ROUTES.keluaran}>Pajak Keluaran</Link> dan <Link className="text-blue-900 underline" to={EFAKTUR_ROUTES.masukan}>Pajak Masukan</Link>.</p>
       </div>

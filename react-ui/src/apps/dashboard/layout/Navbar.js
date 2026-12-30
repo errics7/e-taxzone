@@ -45,7 +45,7 @@ import {
   selectHasMultipleSptTypes
 } from '../../../redux/sptSlice';
 import { MP_MENU_TOOLTIP } from '../mahasiswa/EBupot/mp/mpConstants';
-import { BP21_MENU_TOOLTIP, BP21_MENU_LABEL, BP21_GROUP_LABEL } from '../mahasiswa/EBupot/bp21/bp21Constants';
+import { BP21_MENU_TOOLTIP, BP21_MENU_LABEL } from '../mahasiswa/EBupot/bp21/bp21Constants';
 import { BPA1_MENU_TOOLTIP, BPA1_MENU_LABEL } from '../mahasiswa/EBupot/bpa1/bpa1Constants';
 
 const Navbar = () => {
@@ -582,9 +582,6 @@ const Navbar = () => {
                       Bukti Pemotongan Bulanan Pegawai Tetap
                     </MenuItem>
                   </Tooltip>
-                  <Box role="presentation" sx={{ px: 2, pt: 1, pb: 0.5, fontSize: '0.75rem', color: '#6B7280', fontWeight: 600, borderTop: '1px solid rgba(0,0,0,0.08)', mt: 0.5 }}>
-                    {BP21_GROUP_LABEL}
-                  </Box>
                   <Tooltip title={BP21_MENU_TOOLTIP} placement="right" arrow>
                     <MenuItem role="menuitem" onClick={goBp21} sx={{ py: 1.25, px: 2, fontSize: '0.9rem', color: '#1F2937', '&:hover': { bgcolor: '#F3F4F6' } }}>
                       {BP21_MENU_LABEL}
@@ -735,7 +732,7 @@ const Navbar = () => {
                 '&:hover': { bgcolor: 'rgba(255,255,255,0.1)' }
               }}
             >
-              E-Bupot › {BP21_GROUP_LABEL} › {BP21_MENU_LABEL}
+              E-Bupot › {BP21_MENU_LABEL}
             </Button>
 
             <Button

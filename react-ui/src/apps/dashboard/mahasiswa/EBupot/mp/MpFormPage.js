@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Prompt, useHistory, useParams } from "react-router-dom";
+import useBeforeUnload from "../useBeforeUnload";
 import toast from "react-hot-toast";
 import { FACILITY, canEdit, canAmend, variantOfStatus, getMasaPajakOptions, masaPajakKey, masaPajakLabel } from "../bpuConstants";
 import { MP_ROUTES, MP_VARIANTS, MP_PAGE_TITLE, MP_FACILITY_OPTIONS, PEGAWAI_ASING_OPTIONS } from "./mpConstants";
@@ -35,6 +36,7 @@ export default function MpFormPage({ mode }) {
   const leaving = useRef(false);
 
   const dirty = !readOnly && JSON.stringify(form) !== initialJson;
+  useBeforeUnload(dirty); // tutup tab / muat ulang
   const ptkpRequired = ptkp.status === "ready";
 
   /* ---- muat dokumen (view/edit/amend) ---- */

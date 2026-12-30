@@ -14,7 +14,7 @@ import { MpBelumTerbit, MpDiterbitkan, MpTidakValid } from "./mp/MpListPages";
 import { MP_ROOT, MP_MENU_LABEL, MP_MENU_TOOLTIP } from "./mp/mpConstants";
 import Bp21FormPage from "./bp21/Bp21FormPage";
 import { Bp21BelumTerbit, Bp21Diterbitkan, Bp21TidakValid } from "./bp21/Bp21ListPages";
-import { BP21_ROOT, BP21_MENU_LABEL, BP21_MENU_TOOLTIP, BP21_GROUP_LABEL } from "./bp21/bp21Constants";
+import { BP21_ROOT, BP21_MENU_LABEL, BP21_MENU_TOOLTIP } from "./bp21/bp21Constants";
 import Bpa1FormPage from "./bpa1/Bpa1FormPage";
 import { Bpa1BelumTerbit, Bpa1Diterbitkan, Bpa1TidakValid } from "./bpa1/Bpa1ListPages";
 import { BPA1_ROOT, BPA1_MENU_LABEL, BPA1_MENU_TOOLTIP } from "./bpa1/bpa1Constants";
@@ -100,7 +100,6 @@ function Sidebar({ onNavigate, bppuOpen, onToggleBppu, mpOpen, onToggleMp, bp21O
         <SidebarGroup label={MP_MENU_LABEL} ariaLabel="MP" tooltip={MP_MENU_TOOLTIP} root={MP_ROOT} links={BPPU_LINKS} open={mpOpen} onToggle={onToggleMp}
           panelId={`${panelId.replace("bppu", "mp")}`} inArea={inMp} pathname={pathname} onNavigate={onNavigate} />
 
-        <div className="text-xs font-medium text-gray-500 px-3 pt-3 pb-1">{BP21_GROUP_LABEL}</div>
         <SidebarGroup label={BP21_MENU_LABEL} ariaLabel="BP21" tooltip={BP21_MENU_TOOLTIP} root={BP21_ROOT} links={BPPU_LINKS} open={bp21Open} onToggle={onToggleBp21}
           panelId={`${panelId.replace("bppu", "bp21")}`} inArea={inBp21} pathname={pathname} onNavigate={onNavigate} />
 
@@ -111,14 +110,16 @@ function Sidebar({ onNavigate, bppuOpen, onToggleBppu, mpOpen, onToggleMp, bp21O
   );
 }
 
-function useAccordion(inArea) {
-  const [open, setOpen] = useState(true);
-  const was = useRef(inArea);
+/** Accordion tunggal: hanya SATU grup terbuka. Masuk ke area baru (klik menu/navbar) -> grup itu terbuka, lainnya menutup. Klik header = buka/tutup grup itu. */
+function useSingleAccordion(area) {
+  const [openKey, setOpenKey] = useState(area);
+  const was = useRef(area);
   useEffect(() => {
-    if (inArea && !was.current) setOpen(true);
-    was.current = inArea;
-  }, [inArea]);
-  return [open, () => setOpen((o) => !o)];
+    if (area && area !== was.current) setOpenKey(area);
+    was.current = area;
+  }, [area]);
+  const toggle = (key) => () => setOpenKey((k) => (k === key ? null : key));
+  return [openKey, toggle];
 }
 
 export default function EBupotLayout() {
@@ -128,12 +129,12 @@ export default function EBupotLayout() {
   const inMp = pathname.startsWith(MP_ROOT);
   const inBp21 = pathname.startsWith(BP21_ROOT);
   const inBpa1 = pathname.startsWith(BPA1_ROOT);
-  // Tiga accordion terpisah (BPPU, MP), masing-masing awalnya terbuka. Setelahnya HANYA diubah klik pengguna,
-  // kecuali saat pengguna baru masuk ke areanya dari luar (mis. lewat navbar) -> dibuka satu kali.
-  const [bppuOpen, toggleBppu] = useAccordion(inBppu);
-  const [mpOpen, toggleMp] = useAccordion(inMp);
-  const [bp21Open, toggleBp21] = useAccordion(inBp21);
-  const [bpa1Open, toggleBpa1] = useAccordion(inBpa1);
+  const area = inBppu ? "bppu" : inMp ? "mp" : inBp21 ? "bp21" : inBpa1 ? "bpa1" : null;
+  const [openKey, toggleKey] = useSingleAccordion(area);
+  const [bppuOpen, toggleBppu] = [openKey === "bppu", toggleKey("bppu")];
+  const [mpOpen, toggleMp] = [openKey === "mp", toggleKey("mp")];
+  const [bp21Open, toggleBp21] = [openKey === "bp21", toggleKey("bp21")];
+  const [bpa1Open, toggleBpa1] = [openKey === "bpa1", toggleKey("bpa1")];
 
   return (
     <>

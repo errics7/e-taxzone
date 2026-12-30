@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Prompt, useHistory, useParams } from "react-router-dom";
+import useBeforeUnload from "../useBeforeUnload";
 import toast from "react-hot-toast";
 import {
   FACILITY, FACILITY_OPTIONS, DOCUMENT_TYPES, ROUTES, VARIANTS, canEdit, canAmend, getMasaPajakOptions, masaPajakKey, masaPajakLabel, variantOfStatus,
@@ -36,6 +37,7 @@ export default function BpuFormPage({ mode }) {
   const masaOptions = useMemo(() => getMasaPajakOptions(now), [now]);
 
   const dirty = !readOnly && JSON.stringify(form) !== initialJson;
+  useBeforeUnload(dirty); // tutup tab / muat ulang
 
   /* ---- muat dokumen (view/edit) ---- */
   useEffect(() => {
@@ -252,6 +254,12 @@ export default function BpuFormPage({ mode }) {
           </FieldRow>
           <FieldRow id="f-nitkuDokumen" label="NITKU/Nomor Identitas Sub Unit Organisasi" required>
             <TextInput id="f-nitkuDokumen" value={form.nitkuDokumen} disabled onChange={() => {}} />
+          </FieldRow>
+          <FieldRow id="f-pembayaranPphInstansi" label="Untuk Instansi Pemerintah, Pembayaran PPh Menggunakan">
+            <TextInput id="f-pembayaranPphInstansi" value={form.pembayaranPphInstansi || ""} readOnly={readOnly} maxLength={100} onChange={(v) => patch("pembayaranPphInstansi", v)} />
+          </FieldRow>
+          <FieldRow id="f-nomorSp2d" label="Nomor SP2D">
+            <TextInput id="f-nomorSp2d" value={form.nomorSp2d || ""} readOnly={readOnly} maxLength={50} onChange={(v) => patch("nomorSp2d", v)} />
           </FieldRow>
         </FormSection>
 

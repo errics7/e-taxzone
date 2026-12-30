@@ -1,4 +1,4 @@
-import { BP21_FACILITY_OPTIONS, BP21_MENU_TOOLTIP, BP21_MENU_LABEL, BP21_GROUP_LABEL } from "./bp21Constants";
+import { BP21_FACILITY_OPTIONS, BP21_MENU_TOOLTIP, BP21_MENU_LABEL } from "./bp21Constants";
 import {
   emptyBp21Form, applyBp21Facility, applyBp21Object, setBp21Bruto, setBp21Dpp, setBp21Tarif, getBp21EditableFields, validateBp21Submit, validateBp21Draft, toBp21Payload,
 } from "./bp21FormLogic";
@@ -17,7 +17,6 @@ describe("BP21 konstanta", () => {
   test("teks menu & tooltip persis", () => {
     expect(BP21_MENU_TOOLTIP).toBe("Gunakan menu ini untuk pemotongan PPh Pasal 21 Final dan Tidak Final untuk selain Pegawai Tetap");
     expect(BP21_MENU_LABEL).toBe("BP 21 - Bukti Pemotongan Selain Pegawai Tetap");
-    expect(BP21_GROUP_LABEL).toBe("Pemotongan Secara Digunggung");
   });
   test("tiga fasilitas berurutan", () => {
     expect(BP21_FACILITY_OPTIONS.map((o) => o.label)).toEqual(["Fasilitas Lainnya", "PPh Ditanggung Pemerintah (DTP)", "Surat Keterangan Bebas (SKB) Pemotongan PPh Pasal 21"]);
@@ -143,7 +142,7 @@ describe("bp21Service", () => {
     expect(r.form.bruto).toBe(999);
     expect(r.amendSnapshot.status).toBe(STATUS.NORMAL);
     expect(await repo.list()).toHaveLength(1);
-    const p = await repo.save({ status: STATUS.REPLACEMENT, form: full() });
+    const p = await repo.save({ status: STATUS.CANCELLED, form: full() });
     await expect(bp21Service.submitAmendment(p.id, full())).rejects.toBeTruthy();
   });
   test("baris tabel", () => {

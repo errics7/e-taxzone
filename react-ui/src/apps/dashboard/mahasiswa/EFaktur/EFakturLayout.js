@@ -9,6 +9,8 @@ import PajakKeluaranPage from "./pajak-keluaran/PajakKeluaranPage";
 import KeluaranFormPage from "./pajak-keluaran/KeluaranFormPage";
 import { KELUARAN_ROOT } from "./pajak-keluaran/keluaranConstants";
 import PajakMasukanPage from "./pajak-masukan/PajakMasukanPage";
+import MasukanFormPage from "./pajak-masukan/MasukanFormPage";
+import { MASUKAN_ROOT } from "./pajak-masukan/masukanConstants";
 import { FOCUS } from "./ui";
 import { EFAKTUR_ROOT, EFAKTUR_ROUTES, SIDEBAR_GROUPS, NOT_AVAILABLE_TOOLTIP } from "./efakturConstants";
 
@@ -37,7 +39,7 @@ function Sidebar({ onNavigate }) {
               {g.items.map((it) => {
                 // Pajak Keluaran/Masukan "DOKUMEN LAINNYA" memakai label sama dengan "E-FAKTUR": hanya item bertanda `to` yang aktif.
                 if (it.to) {
-                  const active = pathname === it.to || (it.to === KELUARAN_ROOT && pathname.startsWith(`${KELUARAN_ROOT}/`));
+                  const active = pathname === it.to || ((it.to === KELUARAN_ROOT || it.to === MASUKAN_ROOT) && pathname.startsWith(`${it.to}/`));
                   return <li key={it.label}><NavLink to={it.to} onClick={onNavigate} className={itemCls(active)} isActive={() => active} aria-current={active ? "page" : undefined}>{it.label}</NavLink></li>;
                 }
                 return (
@@ -83,8 +85,12 @@ export default function EFakturLayout() {
             <Route exact path={EFAKTUR_ROUTES.keluaran} component={PajakKeluaranPage} />
             <Route exact path={`${KELUARAN_ROOT}/formulir/baru`} render={() => <KeluaranFormPage key="create" mode="create" />} />
             <Route exact path={`${KELUARAN_ROOT}/formulir/:id/ubah`} render={() => <KeluaranFormPage key="edit" mode="edit" />} />
+            <Route exact path={`${KELUARAN_ROOT}/formulir/:id/ganti`} render={() => <KeluaranFormPage key="amend" mode="amend" />} />
             <Route exact path={`${KELUARAN_ROOT}/formulir/:id`} render={() => <KeluaranFormPage key="view" mode="view" />} />
             <Route exact path={EFAKTUR_ROUTES.masukan} component={PajakMasukanPage} />
+            <Route exact path={`${MASUKAN_ROOT}/formulir/baru`} render={() => <MasukanFormPage key="create" mode="create" />} />
+            <Route exact path={`${MASUKAN_ROOT}/formulir/:id/ubah`} render={() => <MasukanFormPage key="edit" mode="edit" />} />
+            <Route exact path={`${MASUKAN_ROOT}/formulir/:id`} render={() => <MasukanFormPage key="view" mode="view" />} />
             <Route path="*" render={() => <Redirect to={EFAKTUR_ROUTES.dasbor} />} />
           </Switch>
         </main>

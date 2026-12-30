@@ -84,7 +84,7 @@ export const mpService = {
     if (!originalId) throw bad("Dokumen asli tidak diketahui.", "amend");
     if (Object.keys(validateSubmit(form, { ptkpRequired: await ptkpRequired() })).length) throw bad("Isian dokumen pengganti belum lengkap atau tidak valid.", "amend");
     requireSignature(signature, "amend");
-    const block = getAmendBlock(await repo().get(originalId)); // Amend hanya 1x
+    const block = getAmendBlock(await repo().get(originalId));
     if (block) throw bad(block, "amend");
     await lifecycleGateway.amend({ originalId, payload: toPayload(form, STATUS.READY), signature });
     return { ok: true };

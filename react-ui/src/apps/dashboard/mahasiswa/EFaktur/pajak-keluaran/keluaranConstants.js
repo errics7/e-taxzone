@@ -10,8 +10,14 @@ export const KELUARAN_ROUTES = {
   baru: `${KELUARAN_ROOT}/formulir/baru`,
   ubah: (id) => `${KELUARAN_ROOT}/formulir/${id}/ubah`,
   lihat: (id) => `${KELUARAN_ROOT}/formulir/${id}`,
+  ganti: (id) => `${KELUARAN_ROOT}/formulir/${id}/ganti`,
 };
 export const KELUARAN_TITLE = "Faktur Pajak Keluaran";
+/** Lawan transaksi: Keluaran = Pembeli, Masukan = Penjual (simulasi: pengguna membuat keduanya; tanpa akun lawan transaksi). */
+export const PARTY = {
+  keluaran: { key: "pembeli", label: "Pembeli" },
+  masukan: { key: "penjual", label: "Penjual" },
+};
 export const SIM_BADGE = "SIMULASI";
 export const SIM_NUMBER_NOTE = "Nomor referensi simulasi — bukan NSFP resmi DJP.";
 
@@ -58,22 +64,38 @@ export const STATUS = {
   DRAFT: "DRAFT",
   SIAP: "SIAP_DIPROSES",
   DIPROSES: "DIPROSES",
-  DISETUJUI: "DISETUJUI_SIMULASI",
+  APPROVED: "APPROVED",
   TIDAK_VALID: "TIDAK_VALID",
   DIBATALKAN: "DIBATALKAN",
+  DIHAPUS: "DIHAPUS",
+  AMENDED: "AMENDED",
 };
 export const STATUS_META = {
-  DRAFT: { label: "Draft", coretax: "CREATED", cls: "bg-amber-100 text-amber-800", edit: true, delete: true, submit: true, cancel: false, replace: false },
-  SIAP_DIPROSES: { label: "Siap Diproses", coretax: "CREATED (siap Submit)", cls: "bg-sky-100 text-sky-800", edit: true, delete: true, submit: true, cancel: false, replace: false },
-  DIPROSES: { label: "Diproses", coretax: "SIGNING_IN_PROCESS", cls: "bg-blue-100 text-blue-800", edit: false, delete: false, submit: false, cancel: false, replace: false },
-  DISETUJUI_SIMULASI: { label: "Disetujui (Simulasi)", coretax: "APPROVED", cls: "bg-green-100 text-green-800", edit: false, delete: false, submit: false, cancel: false /* belum tersedia */, replace: false /* belum tersedia */ },
-  TIDAK_VALID: { label: "Tidak Valid", coretax: "SAVED_INVALID", cls: "bg-red-100 text-red-800", edit: true, delete: true, submit: true, cancel: false, replace: false },
-  DIBATALKAN: { label: "Dibatalkan", coretax: "CANCELLED", cls: "bg-gray-200 text-gray-700", edit: false, delete: false, submit: false, cancel: false, replace: false },
+  DRAFT: { label: "Created", coretax: "CREATED", cls: "bg-amber-100 text-amber-800", edit: true, delete: true, submit: true, cancel: false, replace: false, amend: false },
+  SIAP_DIPROSES: { label: "Created", coretax: "CREATED", cls: "bg-sky-100 text-sky-800", edit: true, delete: true, submit: true, cancel: false, replace: false, amend: false },
+  DIPROSES: { label: "Signing in Process", coretax: "SIGNING_IN_PROCESS", cls: "bg-blue-100 text-blue-800", edit: false, delete: false, submit: false, cancel: false, replace: false, amend: false },
+  APPROVED: { label: "Approved", coretax: "APPROVED", cls: "bg-green-100 text-green-800", edit: false, delete: false, submit: false, cancel: false /* belum tersedia */, replace: false /* belum tersedia */, amend: true },
+  TIDAK_VALID: { label: "Saved_Invalid", coretax: "SAVED_INVALID", cls: "bg-red-100 text-red-800", edit: true, delete: true, submit: true, cancel: false, replace: false, amend: false },
+  DIBATALKAN: { label: "Cancelled", coretax: "CANCELLED", cls: "bg-gray-200 text-gray-700", edit: false, delete: false, submit: false, cancel: false, replace: false, amend: true },
+  AMENDED: { label: "Amended", coretax: "AMENDED", cls: "bg-purple-100 text-purple-800", edit: false, delete: false, submit: false, cancel: false, replace: false, amend: false },
+  DIHAPUS: { label: "Deleted", coretax: "DELETED", cls: "bg-gray-200 text-gray-700", edit: false, delete: false, submit: false, cancel: false, replace: false, amend: false },
 };
+
+/** Transisi status yang sah (ditegakkan service; backend nanti memegang aturan yang sama). Pengganti/pembatalan belum diimplementasikan. */
+export const ALLOWED_TRANSITIONS = {
+  DRAFT: ["DIPROSES", "TIDAK_VALID", "DIHAPUS"],
+  SIAP_DIPROSES: ["DIPROSES", "TIDAK_VALID", "DIHAPUS"],
+  TIDAK_VALID: ["DIPROSES", "TIDAK_VALID", "DIHAPUS"],
+  DIPROSES: ["APPROVED", "TIDAK_VALID"],
+  APPROVED: [], // DIBATALKAN / pengganti: menunggu aturan bisnis
+  DIBATALKAN: [], DIHAPUS: [], AMENDED: [],
+};
+export const coretaxCode = (s) => (STATUS_META[s] ? STATUS_META[s].coretax : s);
 export const statusLabel = (s) => (STATUS_META[s] ? STATUS_META[s].label : s);
 export const can = (status, action) => Boolean(STATUS_META[status] && STATUS_META[status][action]);
 export const blockedReason = (status, action) =>
-  `Status "${statusLabel(status)}" tidak mengizinkan ${{ edit: "pengubahan", delete: "penghapusan", submit: "submit" }[action] || action}.`;
+  `Status "${statusLabel(status)}" tidak mengizinkan ${{ edit: "pengubahan", delete: "penghapusan", submit: "submit", amend: "Amend" }[action] || action}.`;
 
 export const TIPE_ITEM = { BARANG: "Barang", JASA: "Jasa" };
+export const TIPE_FAKTUR_LABEL = { NORMAL: "Normal", PENGGANTI: "Pengganti" };
 export const FIXED = { tipeFaktur: "NORMAL", jenisIdentitas: "NIK", negara: "INDONESIA" };

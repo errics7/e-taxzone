@@ -23,7 +23,7 @@ export const MP_ROUTES = {
 export const MP_VARIANTS = {
   "belum-terbit": { title: "EBUPOT MP BELUM TERBIT", crumb: "Belum Terbit", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
   diterbitkan: { title: "EBUPOT MP DITERBITKAN", crumb: "Diterbitkan", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
-  "tidak-valid": { title: "EBUPOT MP TIDAK VALID", crumb: "Tidak Valid", selectable: false, emptyText: "Tidak ada data yang ditemukan." },
+  "tidak-valid": { title: "EBUPOT MP TIDAK VALID", crumb: "Tidak Valid", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
 };
 
 export const MP_COLUMNS = [

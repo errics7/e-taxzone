@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Prompt, useHistory, useParams } from "react-router-dom";
+import useBeforeUnload from "../useBeforeUnload";
 import toast from "react-hot-toast";
 import { canEdit, canAmend, variantOfStatus, getMasaPajakOptions, masaPajakKey, masaPajakLabel, DOCUMENT_TYPES } from "../bpuConstants";
 import { BP21_ROUTES, BP21_VARIANTS, BP21_PAGE_TITLE, BP21_FACILITY_OPTIONS } from "./bp21Constants";
@@ -39,6 +40,7 @@ export default function Bp21FormPage({ mode }) {
   const leaving = useRef(false);
 
   const dirty = !readOnly && JSON.stringify(form) !== initialJson;
+  useBeforeUnload(dirty); // tutup tab / muat ulang
   const ptkpRequired = ptkp.status === "ready";
   const objectRequired = master.status === "ready";
   const nitkuRequired = nitku.status === "ready";

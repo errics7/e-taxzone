@@ -22,7 +22,7 @@ export const BPA1_ROUTES = {
 export const BPA1_VARIANTS = {
   "belum-terbit": { title: "EBUPOT BPA1 BELUM TERBIT", crumb: "Belum Terbit", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
   diterbitkan: { title: "EBUPOT BPA1 DITERBITKAN", crumb: "Diterbitkan", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
-  "tidak-valid": { title: "EBUPOT BPA1 TIDAK VALID", crumb: "Tidak Valid", selectable: false, emptyText: "Tidak ada data yang ditemukan." },
+  "tidak-valid": { title: "EBUPOT BPA1 TIDAK VALID", crumb: "Tidak Valid", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
 };
 
 // Kunci masaBulan/masaTahun dipakai daftar bersama (filter bawaan) = Masa Pajak AWAL.

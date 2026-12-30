@@ -37,11 +37,14 @@ export default function KeluaranItemModal({ open, item, editing, rule, only, onS
   const isJasa = it.tipe === "JASA";
   const namaLabel = isJasa ? "Nama Jasa" : "Nama Barang";
 
+  // Centang: isi awal = DPP saat ini (atau nilai manual sebelumnya bila pernah diisi). Hapus centang: nilai manual tetap disimpan, tetapi tidak dipakai.
+  const toggleManual = (on) => setIt((p) => ({ ...p, dppLainManual: on, dppLain: on && (p.dppLain === null || p.dppLain === undefined) ? (calcLine(p, rule).dppNilaiLain ?? calcLine(p, rule).dpp) : p.dppLain }));
+
   const save = () => {
     const e = validateItem(it, ctx);
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSave({ ...it, nama: it.nama.trim(), diskon: it.diskon || 0, tarifPpnbm: it.tarifPpnbm || 0 });
+    onSave({ ...it, nama: it.nama.trim(), diskon: it.diskon || 0, tarifPpnbm: it.tarifPpnbm || 0, dppLainManual: Boolean(it.dppLainManual) });
   };
   const e = errors;
 
@@ -98,7 +101,18 @@ export default function KeluaranItemModal({ open, item, editing, rule, only, onS
             <h3 className="text-sm font-semibold text-blue-900">Detail Pajak</h3>
             {!rule && <p role="status" className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">Aturan pajak untuk kode transaksi &amp; tanggal faktur ini belum terkonfirmasi, sehingga DPP Nilai Lain, PPN, dan PPnBM tidak dihitung.</p>}
             <Field id="item-dpp" label="DPP (Dasar Pengenaan Pajak)"><ReadOnlyValue id="item-dpp" value={calc.dpp} /></Field>
-            <Field id="item-dppnl" label="DPP Nilai Lain"><ReadOnlyValue id="item-dppnl" value={rule ? calc.dppNilaiLain ?? calc.dpp : null} /></Field>
+            <div>
+              <label className="flex items-center gap-2 text-sm text-gray-700 mb-2">
+                <input id="item-dpplain-manual" type="checkbox" checked={Boolean(it.dppLainManual)} onChange={(ev) => toggleManual(ev.target.checked)} />
+                Isi DPP Lainnya secara manual
+              </label>
+              <Field id="item-dppnl" label="DPP Nilai Lain" required={Boolean(it.dppLainManual)} error={e.dppLain}>
+                {it.dppLainManual
+                  ? <MoneyInput id="item-dppnl" value={it.dppLain} onChange={(v) => set("dppLain", v)} invalid={Boolean(e.dppLain)} describedBy={describe("item-dppnl", { error: e.dppLain })} />
+                  : <ReadOnlyValue id="item-dppnl" value={rule ? calc.dppNilaiLain ?? calc.dpp : null} />}
+              </Field>
+              <p className="text-xs text-gray-500 mt-1">PPN dihitung dari DPP Nilai Lain, bukan dari DPP.</p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <Field id="item-tarif" label="Tarif PPN (%)"><ReadOnlyValue id="item-tarif" value={calc.tarifPpn} money={false} suffix="%" /></Field>
               <Field id="item-ppn" label="Jumlah PPN"><ReadOnlyValue id="item-ppn" value={calc.ppn} /></Field>

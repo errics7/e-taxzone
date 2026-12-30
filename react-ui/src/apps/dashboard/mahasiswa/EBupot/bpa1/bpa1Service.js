@@ -9,6 +9,7 @@
  * Antarmuka adalah USULAN frontend, bukan kontrak API yang disepakati.
  */
 import { STATUS, STATUS_BY_VARIANT, TTD, BULAN, getAmendBlock } from "../bpuConstants";
+import { downloadWithFallback } from "../buktiPotongPdf";
 import { ServiceError, ERROR_CODES, normalizeError } from "../ebupotErrors";
 import { createMemoryDocumentRepository, unavailableLifecycleGateway } from "../serviceAdapters";
 import { toBpa1Payload, validateBpa1Submit } from "./bpa1FormLogic";
@@ -106,10 +107,10 @@ export const bpa1Service = {
     await lifecycleGateway.cancel({ ids, signature });
     return { ok: true };
   }),
-  /** PDF BPA1: template resmi belum diberikan. Selama gateway belum terhubung selalu gagal; tidak ada PDF palsu. */
-  download: (id) => wrap("download", async () => {
+  /** PDF BPA1: gateway backend bila terhubung; bila belum, dirender di frontend dari data tersimpan (buktiPotongPdf.js). */
+  download: (id, ctx) => wrap("download", async () => {
     if (!id) throw bad("Dokumen tidak diketahui.", "download");
-    const res = await lifecycleGateway.download({ id });
+    const res = await downloadWithFallback("bpa1", id, lifecycleGateway, (x) => repo().get(x), ctx);
     if (!res || !res.blob) throw new ServiceError("Backend tidak mengembalikan berkas (blob) untuk diunduh.", { code: ERROR_CODES.UNEXPECTED, operation: "download" });
     return res;
   }),

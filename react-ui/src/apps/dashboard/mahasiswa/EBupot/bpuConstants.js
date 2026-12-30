@@ -103,7 +103,7 @@ export const COLUMNS = [
 export const VARIANTS = {
   "belum-terbit": { title: "EBUPOT BPU BELUM TERBIT", crumb: "Belum Terbit", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
   diterbitkan: { title: "EBUPOT BPU DITERBITKAN", crumb: "Diterbitkan", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
-  "tidak-valid": { title: "EBUPOT BPU TIDAK VALID", crumb: "Tidak Valid", selectable: false, emptyText: "Tidak ada data yang ditemukan." },
+  "tidak-valid": { title: "EBUPOT BPU TIDAK VALID", crumb: "Tidak Valid", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
 };
 
 export const ROUTES = {
@@ -121,20 +121,16 @@ export const canEdit = (status) => EDITABLE_STATUS.includes(status);
 
 /**
  * Aksi siklus dokumen per status. Pengelompokan mengikuti halaman (Diterbitkan = Normal/Pengganti).
- * KEPUTUSAN: apakah dokumen berstatus "Pengganti" boleh di-Amend/Cancel lagi perlu dikonfirmasi.
+ * Dokumen "Pengganti" boleh di-Amend dan di-Cancel lagi (konfirmasi pengguna). Dibatalkan: hanya boleh dihapus.
  */
 export const canIssue = (status) => status === STATUS.READY;
 /**
- * Amend hanya 1x (konfirmasi pengguna): hanya dokumen berstatus Normal yang belum pernah diganti.
- * - Dokumen pengganti (status Pengganti) tidak dapat diganti lagi.
- * - Dokumen asli yang sudah diganti ditandai backend lewat `replacedById` (USULAN nama field; perlu disepakati dengan backend).
- * Mengembalikan alasan penolakan, atau null bila boleh. Menerima dokumen/baris: { status, replacedById }.
+ * Aturan Amend (konfirmasi pengguna): dokumen Normal maupun Pengganti boleh di-Amend dan di-Cancel lagi (tanpa batas).
+ * Dokumen Dibatalkan tidak dapat diapa-apakan kecuali dihapus. Mengembalikan alasan penolakan, atau null bila boleh.
  */
 export const getAmendBlock = (doc) => {
   if (!doc) return "Dokumen tidak ditemukan.";
-  if (doc.status === STATUS.REPLACEMENT) return "Dokumen pengganti tidak dapat diganti lagi. Amend hanya dapat dilakukan 1 kali.";
-  if (doc.status !== STATUS.NORMAL) return "Hanya dokumen berstatus Normal yang dapat diganti.";
-  if (doc.replacedById) return "Dokumen ini sudah pernah diganti. Amend hanya dapat dilakukan 1 kali.";
+  if (doc.status !== STATUS.NORMAL && doc.status !== STATUS.REPLACEMENT) return "Hanya dokumen berstatus Normal atau Pengganti yang dapat diganti.";
   return null;
 };
 export const canAmend = (doc) => getAmendBlock(doc) === null;

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useHistory, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
+import { useSelector } from "react-redux";
+import { selectTaxpayerData } from "../../../../redux/sptSlice";
 import { Menu, MenuItem, Popover } from "@mui/material";
 import {
   Add, Delete, Verified, Monitor, UploadFile, PlaylistAddCheck, Refresh, Description,
   TableChart, PictureAsPdf, FilterList, ViewColumn, Close, ExpandMore, Cancel,
 } from "@mui/icons-material";
-import { STATUS_BY_VARIANT, BULAN, getTaxYearOptions, canIssue, canCancel } from "./bpuConstants";
+import { STATUS, STATUS_BY_VARIANT, BULAN, getTaxYearOptions, canIssue, canCancel } from "./bpuConstants";
 import AdvancedFilterPanel from "./AdvancedFilterPanel";
 import BpuDataTable from "./BpuDataTable";
 import { ConfirmDialog, ImportDialog, MonitoringDialog } from "./BpuDialogs";
@@ -193,10 +195,11 @@ export default function BpuListPage({ variant, profile }) {
     reload();
   };
 
+  const taxpayer = useSelector(selectTaxpayerData);
   const doDownload = async (ids) => {
     for (const id of ids) {
       try {
-        const { blob, filename } = await service.download(id);
+        const { blob, filename } = await service.download(id, { pemotong: { npwp: taxpayer?.nik || "", nama: taxpayer?.full_name || "" } });
         saveBlob(blob, filename || `bukti-potong-${id}.pdf`);
       } catch (e) {
         notifyError("Unduh dokumen gagal.", e);
@@ -206,9 +209,11 @@ export default function BpuListPage({ variant, profile }) {
   };
 
   const hasSel = selected.length > 0;
+  // Dokumen Dibatalkan tidak dapat diapa-apakan kecuali dihapus (konfirmasi pengguna).
+  const canDeleteCancelled = hasSel && source.filter((r) => selected.includes(r.id)).every((r) => r.status === STATUS.CANCELLED);
   const ask = (type, ids = selected) => {
     // Dokumen hasil Amend sebelumnya sudah diterbitkan: tidak boleh dihapus agar data tidak hilang.
-    if (type === "delete" && source.some((r) => ids.includes(r.id) && r.amended)) {
+    if (type === "delete" && variant === "belum-terbit" && source.some((r) => ids.includes(r.id) && r.amended)) {
       toast.error("Dokumen hasil Amend tidak dapat dihapus karena sebelumnya sudah diterbitkan.");
       return;
     }
@@ -222,7 +227,7 @@ export default function BpuListPage({ variant, profile }) {
   const confirmCopy = {
     delete: {
       title: "Hapus dokumen?", tone: "danger", label: "Hapus",
-      body: (n) => <p>{n} dokumen konsep akan dihapus dari daftar Belum Terbit. Tindakan ini tidak dapat dibatalkan.</p>,
+      body: (n) => <p>{n} dokumen {variant === "tidak-valid" ? "yang sudah dibatalkan akan dihapus dari daftar Tidak Valid" : "konsep akan dihapus dari daftar Belum Terbit"}. Tindakan ini tidak dapat dibatalkan.</p>,
     },
   };
   const cc = confirm ? confirmCopy[confirm.type] : null;
@@ -292,9 +297,15 @@ export default function BpuListPage({ variant, profile }) {
           </>
         )}
         {variant === "tidak-valid" && (
-          <button type="button" className={BTN_OUTLINE} onClick={() => setMonitorOpen(true)}>
-            <Monitor fontSize="small" /> Monitoring
-          </button>
+          <>
+            <button type="button" className={BTN_DANGER} disabled={!canDeleteCancelled} onClick={() => ask("delete")}
+              title={canDeleteCancelled ? "Hapus dokumen terpilih" : "Pilih dokumen berstatus Dibatalkan terlebih dahulu"}>
+              <Delete fontSize="small" /> Hapus
+            </button>
+            <button type="button" className={BTN_OUTLINE} onClick={() => setMonitorOpen(true)}>
+              <Monitor fontSize="small" /> Monitoring
+            </button>
+          </>
         )}
       </div>
 

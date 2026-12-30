@@ -42,6 +42,8 @@ export const emptyForm = () => ({
   nomorDokumen: "",
   tanggalDokumen: "", // YYYY-MM-DD (tanggal lokal)
   nitkuDokumen: "", // diisi backend nanti
+  pembayaranPphInstansi: "", // B.10 template: khusus Instansi Pemerintah (opsional; opsi master belum dikonfirmasi -> teks bebas)
+  nomorSp2d: "", // B.11 template (opsional)
 });
 
 /* ---------- kalkulasi terpusat ---------- */
@@ -148,5 +150,7 @@ export const toPayload = (form, targetStatus) => ({
     nomorDokumen: form.nomorDokumen.trim(),
     tanggalDokumen: form.tanggalDokumen || null, // YYYY-MM-DD
     nitku: form.nitkuDokumen || null,
+    pembayaranPphInstansi: (form.pembayaranPphInstansi || "").trim() || null,
+    nomorSp2d: (form.nomorSp2d || "").trim() || null,
   },
 });

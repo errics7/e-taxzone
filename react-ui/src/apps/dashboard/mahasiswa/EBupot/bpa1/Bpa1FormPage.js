@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Prompt, useHistory, useParams } from "react-router-dom";
+import useBeforeUnload from "../useBeforeUnload";
 import toast from "react-hot-toast";
 import { canEdit, canAmend, variantOfStatus, getMasaPajakOptions, masaPajakKey, masaPajakLabel } from "../bpuConstants";
 import {
@@ -46,6 +47,7 @@ export default function Bpa1FormPage({ mode }) {
   const leaving = useRef(false);
 
   const dirty = !readOnly && JSON.stringify(form) !== initialJson;
+  useBeforeUnload(dirty); // tutup tab / muat ulang
   const ctx = {
     objectRequired: objects.status === "ready", ptkpRequired: ptkp.status === "ready",
     genderRequired: gender.status === "ready", nitkuRequired: nitku.status === "ready" && !lockInfo,

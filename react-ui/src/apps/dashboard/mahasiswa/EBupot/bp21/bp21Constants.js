@@ -7,7 +7,6 @@
 import { FACILITY, STATUS } from "../bpuConstants";
 
 export const BP21_ROOT = "/home/ebupot/bp21";
-export const BP21_GROUP_LABEL = "Pemotongan Secara Digunggung";
 export const BP21_MENU_LABEL = "BP 21 - Bukti Pemotongan Selain Pegawai Tetap";
 export const BP21_MENU_TOOLTIP = "Gunakan menu ini untuk pemotongan PPh Pasal 21 Final dan Tidak Final untuk selain Pegawai Tetap";
 export const BP21_PAGE_TITLE = "EBUPOT BP21";
@@ -24,7 +23,7 @@ export const BP21_ROUTES = {
 export const BP21_VARIANTS = {
   "belum-terbit": { title: "EBUPOT BP21 BELUM TERBIT", crumb: "Belum Terbit", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
   diterbitkan: { title: "EBUPOT BP21 DITERBITKAN", crumb: "Diterbitkan", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
-  "tidak-valid": { title: "EBUPOT BP21 TIDAK VALID", crumb: "Tidak Valid", selectable: false, emptyText: "Tidak ada data yang ditemukan." },
+  "tidak-valid": { title: "EBUPOT BP21 TIDAK VALID", crumb: "Tidak Valid", selectable: true, emptyText: "Tidak ada data yang ditemukan." },
 };
 
 export const BP21_COLUMNS = [

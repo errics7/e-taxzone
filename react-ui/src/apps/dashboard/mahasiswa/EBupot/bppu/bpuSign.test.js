@@ -37,12 +37,11 @@ describe("aturan aksi per status", () => {
       expect(f(STATUS.NORMAL)).toBe(true); expect(f(STATUS.CANCELLED)).toBe(false); expect(f(STATUS.DRAFT)).toBe(false);
     }
   });
-  test("Amend hanya 1x: Normal yang belum diganti saja", () => {
+  test("Amend boleh berulang: Normal dan Pengganti", () => {
     expect(canAmend({ status: STATUS.NORMAL })).toBe(true);
-    expect(canAmend({ status: STATUS.NORMAL, replacedById: "d2" })).toBe(false);
-    expect(getAmendBlock({ status: STATUS.NORMAL, replacedById: "d2" })).toMatch(/1 kali/);
-    expect(canAmend({ status: STATUS.REPLACEMENT })).toBe(false);
-    expect(getAmendBlock({ status: STATUS.REPLACEMENT })).toMatch(/pengganti/);
+    expect(canAmend({ status: STATUS.NORMAL, replacedById: "d2" })).toBe(true);
+    expect(canAmend({ status: STATUS.REPLACEMENT })).toBe(true);
+    expect(getAmendBlock({ status: STATUS.CANCELLED })).toMatch(/Normal atau Pengganti/);
     expect(canAmend({ status: STATUS.CANCELLED })).toBe(false); expect(canAmend({ status: STATUS.DRAFT })).toBe(false);
     expect(canAmend(null)).toBe(false);
   });
@@ -98,7 +97,7 @@ describe("service siklus dokumen", () => {
     expect(r.amendSnapshot.status).toBe(STATUS.NORMAL);
     expect(issue).not.toHaveBeenCalled();
     expect((await repo.list()).filter((d) => d.id === n.id)).toHaveLength(1);
-    const p = await repo.save({ status: STATUS.REPLACEMENT, form: validForm() });
+    const p = await repo.save({ status: STATUS.CANCELLED, form: validForm() });
     await expect(ebupotService.submitAmendment(p.id, validForm())).rejects.toBeTruthy();
   });
 
@@ -148,17 +147,15 @@ describe("service siklus dokumen", () => {
     expect(arg.payload.pajakPenghasilan).toMatchObject({ dpp: 1000, tarif: 2, pph: 20 });
     expect(typeof arg.payload.pajakPenghasilan.dpp).toBe("number");
   });
-  test("amend ditolak sebelum gateway bila dokumen sudah diganti / dokumen pengganti", async () => {
+  test("amend ditolak sebelum gateway bila status bukan Normal/Pengganti", async () => {
     const amend = jest.fn().mockResolvedValue({});
     const repo = createMemoryDocumentRepository();
     configureEbupotService({ documentRepository: repo, lifecycleGateway: { ...unavailableLifecycleGateway, amend } });
-    const done = await repo.save({ status: STATUS.NORMAL, replacedById: "x", form: validForm() });
-    const repl = await repo.save({ status: STATUS.REPLACEMENT, form: validForm() });
-    const fresh = await repo.save({ status: STATUS.NORMAL, form: validForm() });
-    await expect(ebupotService.amend(done.id, validForm(), SIG)).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION, message: expect.stringMatching(/1 kali/) });
-    await expect(ebupotService.amend(repl.id, validForm(), SIG)).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION });
+    const cancelled = await repo.save({ status: STATUS.CANCELLED, form: validForm() });
+    await expect(ebupotService.amend(cancelled.id, validForm(), SIG)).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION, message: expect.stringMatching(/Normal atau Pengganti/) });
     expect(amend).not.toHaveBeenCalled();
-    await expect(ebupotService.amend(fresh.id, validForm(), SIG)).resolves.toEqual({ ok: true });
+    const repl = await repo.save({ status: STATUS.REPLACEMENT, form: validForm() });
+    await ebupotService.amend(repl.id, validForm(), SIG);
     expect(amend).toHaveBeenCalledTimes(1);
   });
   test("amend dengan isian tidak lengkap ditolak sebelum gateway", async () => {

@@ -8,6 +8,7 @@
  * Antarmuka adalah USULAN frontend, bukan kontrak API yang disepakati.
  */
 import { STATUS, STATUS_BY_VARIANT, TTD, BULAN, getAmendBlock } from "../bpuConstants";
+import { downloadWithFallback } from "../buktiPotongPdf";
 import { ServiceError, ERROR_CODES, normalizeError } from "../ebupotErrors";
 import { createMemoryDocumentRepository, unavailableLifecycleGateway } from "../serviceAdapters";
 import { toBp21Payload, validateBp21Submit } from "./bp21FormLogic";
@@ -91,10 +92,10 @@ export const bp21Service = {
     await lifecycleGateway.cancel({ ids, signature });
     return { ok: true };
   }),
-  /** PDF BP21: template belum diberikan. Selama gateway belum terhubung, selalu gagal (BACKEND_NOT_CONFIGURED); tidak ada PDF palsu. */
-  download: (id) => wrap("download", async () => {
+  /** PDF BP21: gateway backend bila terhubung; bila belum, dirender di frontend dari data tersimpan (buktiPotongPdf.js). */
+  download: (id, ctx) => wrap("download", async () => {
     if (!id) throw bad("Dokumen tidak diketahui.", "download");
-    const res = await lifecycleGateway.download({ id });
+    const res = await downloadWithFallback("bp21", id, lifecycleGateway, (x) => repo().get(x), ctx);
     if (!res || !res.blob) throw new ServiceError("Backend tidak mengembalikan berkas (blob) untuk diunduh.", { code: ERROR_CODES.UNEXPECTED, operation: "download" });
     return res;
   }),

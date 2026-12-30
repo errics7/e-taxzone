@@ -20,6 +20,7 @@
  */
 import { STATUS, STATUS_BY_VARIANT, TTD, BULAN, getAmendBlock } from "../bpuConstants";
 import { toPayload, validateSubmit } from "./bpuFormLogic";
+import { downloadWithFallback } from "../buktiPotongPdf";
 import { ServiceError, ERROR_CODES, normalizeError } from "../ebupotErrors";
 import { createMemoryDocumentRepository, unavailableLifecycleGateway } from "../serviceAdapters";
 import { taxObjectMasterProvider } from "./data/taxObjectRepository";
@@ -116,7 +117,7 @@ export const ebupotService = {
     if (!originalId) throw new ServiceError("Dokumen asli tidak diketahui.", { code: ERROR_CODES.VALIDATION, operation: "amend" });
     if (Object.keys(validateSubmit(form)).length) throw new ServiceError("Isian dokumen pengganti belum lengkap atau tidak valid.", { code: ERROR_CODES.VALIDATION, operation: "amend" });
     requireSignature(signature, "amend");
-    // Amend hanya 1x: tolak lebih awal bila dokumen sudah diganti / dokumen pengganti.
+    // Tolak lebih awal bila status bukan Normal/Pengganti (Pengganti boleh di-Amend lagi).
     const current = await repo().get(originalId);
     const block = getAmendBlock(current);
     if (block) throw new ServiceError(block, { code: ERROR_CODES.VALIDATION, operation: "amend" });
@@ -128,9 +129,9 @@ export const ebupotService = {
     await lifecycleGateway.cancel({ ids, signature });
     return { ok: true };
   }),
-  download: (id) => wrap("download", async () => {
+  download: (id, ctx) => wrap("download", async () => {
     if (!id) throw new ServiceError("Dokumen tidak diketahui.", { code: ERROR_CODES.VALIDATION, operation: "download" });
-    const res = await lifecycleGateway.download({ id });
+    const res = await downloadWithFallback("bppu", id, lifecycleGateway, (x) => repo().get(x), ctx);
     if (!res || !res.blob) throw new ServiceError("Backend tidak mengembalikan berkas (blob) untuk diunduh.", { code: ERROR_CODES.UNEXPECTED, operation: "download" });
     return res;
   }),

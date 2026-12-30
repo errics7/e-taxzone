@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Link, Prompt, useHistory, useParams } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useHistory, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
+import useLeaveGuard from "../useLeaveGuard";
 import { useSelector } from "react-redux";
 import { Add, Delete, Edit } from "@mui/icons-material";
 import { Tooltip } from "@mui/material";
@@ -13,7 +14,7 @@ import { BTN_PRIMARY, BTN_OUTLINE, BTN_DANGER, BTN_TOOL, FOCUS, TH } from "../ui
 import { Field, ReadOnlyValue, rp } from "../EFakturFields";
 import { EFAKTUR_ROUTES, EFAKTUR_SIM_NOTICE } from "../efakturConstants";
 import {
-  KELUARAN_ROUTES, KELUARAN_TITLE, KODE_TRANSAKSI, KODE_CONFIG, FIXED, STATUS_META, SIM_NUMBER_NOTE, can, blockedReason, statusLabel, TIPE_ITEM,
+  KODE_TRANSAKSI, KODE_CONFIG, FIXED, TIPE_FAKTUR_LABEL, STATUS_META, can, blockedReason, statusLabel, TIPE_ITEM,
 } from "./keluaranConstants";
 import {
   emptyKeluaranForm, setUangMuka, setPelunasan, derivePeriod, changeKode, hasSpecialData, validateDraft, validateSubmit, buildPayload, docToForm,
@@ -21,19 +22,30 @@ import {
 } from "./keluaranFormLogic";
 import { TAX_RULE_UNAVAILABLE_MESSAGE } from "./keluaranTaxRules";
 import { keluaranMaster } from "./keluaranMaster";
-import { keluaranService } from "./keluaranService";
+import { VARIANTS } from "../fakturVariants";
+import SimulasiTandaTanganDialog from "../SimulasiTandaTanganDialog";
+import KreditPanel from "../pajak-masukan/KreditPanel";
+import NomorFakturInput from "./NomorFakturInput";
+import { formatNomor } from "./nomorFaktur";
 import KeluaranItemModal from "./KeluaranItemModal";
 
-const LEAVE_MSG = "Perubahan belum disimpan. Tinggalkan halaman ini?";
 
-/** mode: 'create' | 'edit' | 'view' */
-export default function KeluaranFormPage({ mode }) {
+/** mode: 'create' | 'edit' | 'view' | 'amend' (Keluaran: ganti faktur Approved/Cancelled) */
+export default function KeluaranFormPage({ mode, variant = "keluaran" }) {
+  const V = VARIANTS[variant];
+  const KELUARAN_ROUTES = V.routes; // eslint-disable-line no-shadow
+  const KELUARAN_TITLE = V.title; // eslint-disable-line no-shadow
+  const keluaranService = V.service; // eslint-disable-line no-shadow
+  const PL = V.party.label;
   const { id } = useParams();
   const history = useHistory();
   const taxpayer = useSelector(selectTaxpayerData);
   const readOnly = mode === "view";
-  const [form, setForm] = useState(() => emptyKeluaranForm(todayIso()));
-  const [initialJson, setInitialJson] = useState(() => JSON.stringify(emptyKeluaranForm(todayIso())));
+  const amend = mode === "amend";
+  const [initialForm] = useState(() => emptyKeluaranForm(todayIso()));
+  const [form, setForm] = useState(initialForm);
+  const [initialJson, setInitialJson] = useState(() => JSON.stringify(initialForm));
+  const docOrig = useRef(null);
   const [load, setLoad] = useState(mode === "create" ? "ready" : "loading");
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(null); // "draft" | "submit"
@@ -45,12 +57,14 @@ export default function KeluaranFormPage({ mode }) {
 
   const addresses = useMemo(() => keluaranMaster.getAddresses(taxpayer), [taxpayer]);
   const bizCodes = useMemo(() => keluaranMaster.getBusinessCodes(taxpayer, form.alamatId), [taxpayer, form.alamatId]);
-  const ctx = { alamatRequired: addresses.available, kodeBisnisRequired: bizCodes.available };
+  const ctx = { alamatRequired: addresses.available, kodeBisnisRequired: bizCodes.available, partyLabel: PL, nomorRequired: variant === "masukan" };
   const period = derivePeriod(form.tanggalFaktur);
   const rule = getRuleFor(form);
   const calc = useMemo(() => getCalc(form), [form]); // eslint-disable-line react-hooks/exhaustive-deps
   const cfg = KODE_CONFIG[form.kodeTransaksi];
+  const isApproved = form.status === "APPROVED";
   const dirty = !readOnly && JSON.stringify(form) !== initialJson;
+  const leaveDialog = useLeaveGuard(dirty && !done);
 
   useEffect(() => {
     if (mode === "create") return undefined;
@@ -58,11 +72,12 @@ export default function KeluaranFormPage({ mode }) {
     keluaranService.getDocument(id).then((d) => {
       if (!alive) return;
       if (!d) { setLoad("missing"); return; }
-      if (mode === "edit" && !can(d.status, "edit")) { setLoad("locked"); setForm(docToForm(d)); return; }
-      const f = docToForm(d); setForm(f); setInitialJson(JSON.stringify(f)); setLoad("ready");
+      if (amend && (variant !== "keluaran" || !can(d.status, "amend"))) { setLoad("locked"); setForm(docToForm(d, variant)); return; }
+      if (mode === "edit" && !can(d.status, "edit") && !(variant === "masukan" && d.status === "APPROVED")) { setLoad("locked"); setForm(docToForm(d, variant)); return; }
+      const f = docToForm(d, variant); docOrig.current = { masaPajak: d.masaPajak, tahunPajak: d.tahunPajak }; setForm(f); setInitialJson(JSON.stringify(f)); setLoad("ready");
     }).catch(() => alive && setLoad("error"));
     return () => { alive = false; };
-  }, [id, mode]);
+  }, [id, mode, variant, keluaranService]);
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const setBuyer = (patch) => setForm((f) => ({ ...f, pembeli: { ...f.pembeli, ...patch } }));
@@ -72,23 +87,31 @@ export default function KeluaranFormPage({ mode }) {
   };
 
   const backToList = () => setDone(true);
-  useEffect(() => { if (done) history.push(KELUARAN_ROUTES.list); }, [done, history]);
-  const run = async (kind) => {
-    const payload = buildPayload(form);
-    const errs = kind === "submit" ? validateSubmit(form, ctx) : validateDraft(form);
+  useEffect(() => { if (done) history.push(KELUARAN_ROUTES.list); }, [done, history, KELUARAN_ROUTES.list]);
+  const run = async (kind, signer) => {
+    const payload = buildPayload(form, variant);
+    const errs = kind === "submit" || kind === "update" ? validateSubmit(form, ctx) : validateDraft(form);
+    if (amend && kind === "submit") { const o = docOrig.current; if (o && (payload.masaPajak !== o.masaPajak || payload.tahunPajak !== o.tahunPajak)) errs.tanggalFaktur = "Tanggal Faktur harus tetap berada pada Masa Pajak semula."; }
     setErrors(errs); setServerError("");
     if (Object.keys(errs).length) { toast.error(kind === "submit" ? "Periksa kembali isian yang wajib/valid." : "Konsep belum dapat disimpan."); return; }
     setSaving(kind);
     try {
-      if (kind === "draft") {
+      if (kind === "update") {
+        await keluaranService.saveDraft(payload, ctx);
+        toast.success("Perubahan faktur berhasil disimpan. Nomor Faktur dan status tidak berubah.");
+      } else if (kind === "draft") {
         await keluaranService.saveDraft(payload);
-        toast.success(payload.id ? "Faktur pajak keluaran (konsep) berhasil diperbarui." : "Faktur pajak keluaran berhasil disimpan sebagai konsep.");
+        toast.success(payload.id ? `${KELUARAN_TITLE} (konsep) berhasil diperbarui.` : `${KELUARAN_TITLE} berhasil disimpan sebagai konsep.`);
+      } else if (amend) {
+        const d = await keluaranService.amendDocument(payload, signer, ctx);
+        toast.success(`Amend berhasil. Faktur Pengganti berstatus Approved. Nomor Faktur: ${formatNomor(d.nomorFaktur)}`);
       } else {
-        const d = await keluaranService.submitSimulation(payload);
-        toast.success(`Simulasi submit berhasil. Nomor referensi simulasi: ${d.nomorFaktur}`);
+        const d = await keluaranService.submitSimulation(payload, signer, ctx);
+        toast.success(`Submit berhasil, status Approved. Nomor Faktur: ${formatNomor(d.nomorFaktur)}`);
       }
       backToList();
     } catch (e) {
+      if (kind === "submit") { setConfirm(null); if (e.docId) { setForm((f) => ({ ...f, id: e.docId })); } }
       if (e.details) setErrors(e.details);
       setServerError(e.message || "Proses gagal.");
       toast.error(e.message || "Proses gagal.");
@@ -118,13 +141,13 @@ export default function KeluaranFormPage({ mode }) {
   );
 
   const e = errors;
-  const title = mode === "create" ? "Tambah Faktur Pajak Keluaran" : mode === "edit" ? "Ubah Faktur Pajak Keluaran" : "Lihat Faktur Pajak Keluaran";
+  const title = `${mode === "create" ? "Tambah" : mode === "edit" ? "Ubah" : amend ? "Amend" : "Lihat"} ${KELUARAN_TITLE}`;
   const only = allowedTipe(form.kodeTransaksi);
   const allSel = form.items.length > 0 && selected.length === form.items.length;
 
   return (
     <div className="p-4 sm:p-6 max-w-6xl">
-      <Prompt when={dirty && !done} message={LEAVE_MSG} />
+      {leaveDialog}
       <nav aria-label="Breadcrumb" className="text-sm text-gray-600 mb-2">
         <Link to="/home" className="hover:underline">Beranda</Link> <span aria-hidden="true">›</span>{" "}
         <Link to={EFAKTUR_ROUTES.dasbor} className="hover:underline">e-Faktur</Link> <span aria-hidden="true">›</span>{" "}
@@ -133,10 +156,13 @@ export default function KeluaranFormPage({ mode }) {
       </nav>
       <div className="flex flex-wrap items-center gap-3 mb-1">
         <h1 className="text-xl font-semibold text-gray-900">{title}</h1>
-        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">SIMULASI</span>
-        {form.status && form.id && <span className={`px-3 py-1 rounded-full text-xs font-medium ${STATUS_META[form.status]?.cls || ""}`}>{statusLabel(form.status)}</span>}
+        {form.status && form.id && !(variant === "masukan" && isApproved) && <span className={`px-3 py-1 rounded-full text-xs font-medium ${STATUS_META[form.status]?.cls || ""}`}>{statusLabel(form.status)}</span>}
       </div>
       <p className="text-xs text-gray-500 mb-4">{EFAKTUR_SIM_NOTICE}</p>
+      {variant === "masukan" && mode !== "create" && isApproved && <KreditPanel id={id} />}
+      {form.validationErrors?.length > 0 && (
+        <div role="alert" className="mb-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded p-2"><b>Validasi simulasi gagal pada submit terakhir:</b><ul className="list-disc ml-5">{form.validationErrors.map((m) => <li key={m}>{m}</li>)}</ul></div>
+      )}
       {serverError && <p role="alert" className="mb-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2">{serverError}</p>}
 
       <FormSection title="Dokumen Transaksi">
@@ -149,27 +175,26 @@ export default function KeluaranFormPage({ mode }) {
             <legend className="text-sm text-gray-700 mb-1">Pelunasan</legend>
             <input id="f-pelunasan" type="checkbox" aria-label="Pelunasan" checked={form.pelunasan} disabled={readOnly} onChange={(ev) => setForm((f) => setPelunasan(f, ev.target.checked))} />
           </fieldset>
-          <Field id="f-nomor" label="Nomor Faktur" hint={form.nomorFaktur ? SIM_NUMBER_NOTE : undefined}>
-            <TextInput id="f-nomor" value={form.nomorFaktur || ""} readOnly onChange={() => {}} describedBy={form.nomorFaktur ? "f-nomor-hint" : undefined} />
-            {!form.nomorFaktur && <p className="mt-1 text-xs text-gray-500">Belum diterbitkan (otomatis setelah Submit Simulasi).</p>}
+          <Field id="f-nomor" label="Nomor Faktur" required={variant === "masukan"} error={e.nomorFaktur}>
+            <NomorFakturInput id="f-nomor" value={form.nomorFaktur} disabled={readOnly || isApproved || amend || variant !== "masukan"} invalid={Boolean(e.nomorFaktur)} describedBy={describe("f-nomor", { error: e.nomorFaktur })} onChange={(v) => set({ nomorFaktur: v })} />
           </Field>
           <Field id="f-kode" label="Kode Transaksi" required error={e.kodeTransaksi} className="lg:col-span-1">
-            <Combobox id="f-kode" value={form.kodeTransaksi} readOnly={readOnly} onChange={onKode} placeholder="Pilih Kode Transaksi" invalid={Boolean(e.kodeTransaksi)}
+            <Combobox id="f-kode" value={form.kodeTransaksi} disabled={readOnly} onChange={onKode} placeholder="Pilih Kode Transaksi" invalid={Boolean(e.kodeTransaksi)}
               options={KODE_TRANSAKSI.map((k) => ({ value: k.kode, label: `${k.kode} - ${k.label}` }))} />
           </Field>
           <Field id="f-tanggal" label="Tanggal Faktur" required error={e.tanggalFaktur}>
-            <DateField id="f-tanggal" value={form.tanggalFaktur} onChange={(v) => set({ tanggalFaktur: v })} readOnly={readOnly} invalid={Boolean(e.tanggalFaktur)} describedBy={describe("f-tanggal", { error: e.tanggalFaktur })} />
+            <DateField id="f-tanggal" value={form.tanggalFaktur} onChange={(v) => set({ tanggalFaktur: v })} disabled={readOnly} invalid={Boolean(e.tanggalFaktur)} describedBy={describe("f-tanggal", { error: e.tanggalFaktur })} />
           </Field>
-          <Field id="f-tipe" label="Tipe Faktur"><TextInput id="f-tipe" value={FIXED.tipeFaktur} readOnly onChange={() => {}} /></Field>
-          <Field id="f-masa" label="Masa Pajak"><TextInput id="f-masa" value={period.masaLabel} readOnly onChange={() => {}} /></Field>
-          <Field id="f-tahun" label="Tahun Pajak"><TextInput id="f-tahun" value={period.tahunPajak ? String(period.tahunPajak) : ""} readOnly onChange={() => {}} /></Field>
-          <Field id="f-ref" label="Referensi Faktur"><TextInput id="f-ref" value={form.referensi} onChange={(v) => set({ referensi: v })} readOnly={readOnly} /></Field>
+          <Field id="f-tipe" label="Jenis Faktur"><TextInput id="f-tipe" disabled value={TIPE_FAKTUR_LABEL[amend ? "PENGGANTI" : form.tipeFaktur] || form.tipeFaktur} onChange={() => {}} /></Field>
+          <Field id="f-masa" label="Masa Pajak"><TextInput id="f-masa" disabled value={period.masaLabel} onChange={() => {}} /></Field>
+          <Field id="f-tahun" label="Tahun Pajak"><TextInput id="f-tahun" disabled value={period.tahunPajak ? String(period.tahunPajak) : ""} onChange={() => {}} /></Field>
+          <Field id="f-ref" label="Referensi Faktur"><TextInput id="f-ref" value={form.referensi} onChange={(v) => set({ referensi: v })} disabled={readOnly} /></Field>
           <Field id="f-alamat" label="Alamat" required={addresses.available} error={e.alamatId} hint={addresses.available ? undefined : "Data alamat profil belum tersedia."} className="sm:col-span-2">
-            <Combobox id="f-alamat" value={form.alamatId} options={addresses.items} readOnly={readOnly} disabled={!addresses.available} placeholder={addresses.available ? "Pilih Alamat" : "Belum tersedia"}
+            <Combobox id="f-alamat" value={form.alamatId} options={addresses.items} disabled={readOnly || !addresses.available} placeholder={addresses.available ? "Pilih Alamat" : "Belum tersedia"}
               onChange={(v) => set({ alamatId: v, kodeBisnis: "" })} invalid={Boolean(e.alamatId)} />
           </Field>
           <Field id="f-kb" label="Kode Bisnis" required={bizCodes.available} error={e.kodeBisnis} hint={bizCodes.available ? undefined : "Belum tersedia dari profil."}>
-            <Combobox id="f-kb" value={form.kodeBisnis} options={bizCodes.items} readOnly={readOnly} disabled={!bizCodes.available} placeholder={bizCodes.available ? "Pilih Kode Bisnis" : "Belum tersedia"} onChange={(v) => set({ kodeBisnis: v })} />
+            <Combobox id="f-kb" value={form.kodeBisnis} options={bizCodes.items} disabled={readOnly || !bizCodes.available} placeholder={bizCodes.available ? "Pilih Kode Bisnis" : "Belum tersedia"} onChange={(v) => set({ kodeBisnis: v })} />
           </Field>
         </div>
         {cfg && <p className="mt-3 text-xs text-gray-600" role="note">{cfg.info}</p>}
@@ -177,7 +202,7 @@ export default function KeluaranFormPage({ mode }) {
           <div className="grid gap-4 sm:grid-cols-2 mt-3">
             {cfg.special.map((s) => (
               <Field key={s.key} id={`f-${s.key}`} label={s.label} required={s.required} error={e[s.key]}>
-                <TextInput id={`f-${s.key}`} value={form.khusus[s.key]} readOnly={readOnly} invalid={Boolean(e[s.key])}
+                <TextInput id={`f-${s.key}`} value={form.khusus[s.key]} disabled={readOnly} invalid={Boolean(e[s.key])}
                   onChange={(v) => setForm((f) => ({ ...f, khusus: { ...f.khusus, [s.key]: v } }))} />
               </Field>
             ))}
@@ -185,23 +210,23 @@ export default function KeluaranFormPage({ mode }) {
         )}
       </FormSection>
 
-      <FormSection title="Data Pembeli">
+      <FormSection title={`Data ${PL}`}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-3">
           <Field id="f-tin" label="TIN / NPWP-NIK" required error={e.tin}>
-            <TextInput id="f-tin" value={form.pembeli.tin} readOnly={readOnly} maxLength={16} invalid={Boolean(e.tin)} describedBy={describe("f-tin", { error: e.tin })}
+            <TextInput id="f-tin" value={form.pembeli.tin} disabled={readOnly || amend} maxLength={16} invalid={Boolean(e.tin)} describedBy={describe("f-tin", { error: e.tin })}
               onChange={(v) => setBuyer({ tin: v.replace(/\D/g, "") })} />
           </Field>
-          <Field id="f-jenis" label="Jenis Identitas"><TextInput id="f-jenis" value="NPWP/NIK" readOnly onChange={() => {}} /></Field>
-          <Field id="f-negara" label="Negara"><TextInput id="f-negara" value="Indonesia" readOnly onChange={() => {}} /></Field>
-          <Field id="f-nama" label="Nama Pembeli" required error={e.nama}>
-            <TextInput id="f-nama" value={form.pembeli.nama} readOnly={readOnly} invalid={Boolean(e.nama)} describedBy={describe("f-nama", { error: e.nama })} onChange={(v) => setBuyer({ nama: v })} />
+          <Field id="f-jenis" label="Jenis Identitas"><TextInput id="f-jenis" disabled value="NPWP/NIK" onChange={() => {}} /></Field>
+          <Field id="f-negara" label="Negara"><TextInput id="f-negara" disabled value="Indonesia" onChange={() => {}} /></Field>
+          <Field id="f-nama" label={`Nama ${PL}`} required error={e.nama}>
+            <TextInput id="f-nama" value={form.pembeli.nama} disabled={readOnly || amend} invalid={Boolean(e.nama)} describedBy={describe("f-nama", { error: e.nama })} onChange={(v) => setBuyer({ nama: v })} />
           </Field>
-          <Field id="f-alamatp" label="Alamat Pembeli" required error={e.alamatPembeli}>
-            <TextInput id="f-alamatp" value={form.pembeli.alamat} readOnly={readOnly} invalid={Boolean(e.alamatPembeli)} describedBy={describe("f-alamatp", { error: e.alamatPembeli })} onChange={(v) => setBuyer({ alamat: v })} />
+          <Field id="f-alamatp" label={`Alamat ${PL}`} required error={e.alamatPembeli}>
+            <TextInput id="f-alamatp" value={form.pembeli.alamat} disabled={readOnly} invalid={Boolean(e.alamatPembeli)} describedBy={describe("f-alamatp", { error: e.alamatPembeli })} onChange={(v) => setBuyer({ alamat: v })} />
           </Field>
-          <Field id="f-kodepos" label="Kode Pos Pembeli"><TextInput id="f-kodepos" value={form.pembeli.kodePos} maxLength={5} readOnly={readOnly} onChange={(v) => setBuyer({ kodePos: v.replace(/\D/g, "") })} /></Field>
-          <Field id="f-email" label="Email Pembeli" error={e.email}>
-            <TextInput id="f-email" value={form.pembeli.email} readOnly={readOnly} invalid={Boolean(e.email)} describedBy={describe("f-email", { error: e.email })} onChange={(v) => setBuyer({ email: v })} />
+          <Field id="f-kodepos" label={`Kode Pos ${PL}`}><TextInput id="f-kodepos" value={form.pembeli.kodePos} maxLength={5} disabled={readOnly} onChange={(v) => setBuyer({ kodePos: v.replace(/\D/g, "") })} /></Field>
+          <Field id="f-email" label={`Email ${PL}`} error={e.email}>
+            <TextInput id="f-email" value={form.pembeli.email} disabled={readOnly} invalid={Boolean(e.email)} describedBy={describe("f-email", { error: e.email })} onChange={(v) => setBuyer({ email: v })} />
           </Field>
         </div>
       </FormSection>
@@ -215,16 +240,16 @@ export default function KeluaranFormPage({ mode }) {
         )}
         {e.items && <p role="alert" className="text-xs text-red-600 mb-2">{e.items}</p>}
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabel detail barang/jasa, dapat digulir horizontal">
-          <table className="w-full text-sm border-collapse min-w-[1100px]">
+          <table className="w-full text-sm border-collapse min-w-[1200px]">
             <thead>
               <tr className="bg-yellow-400 text-gray-800">
                 {!readOnly && <th className="p-3 w-10"><input type="checkbox" aria-label="Pilih semua item" checked={allSel} disabled={!form.items.length} onChange={() => setSelected(allSel ? [] : form.items.map((i) => i.id))} /></th>}
-                {["Tipe", "Nama Barang/Jasa", "Kode Item", "Kuantitas", "Satuan", "Harga Satuan", "Total Harga", "Diskon", "DPP", "Tarif PPN", "Jumlah PPN", "PPnBM"].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}
+                {["Tipe", "Nama Barang/Jasa", "Kode Item", "Kuantitas", "Satuan", "Harga Satuan", "Total Harga", "Diskon", "DPP", "DPP Nilai Lain", "Tarif PPN", "Jumlah PPN", "PPnBM"].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}
                 {!readOnly && <th scope="col" className={TH}>Aksi</th>}
               </tr>
             </thead>
             <tbody>
-              {form.items.length === 0 && <tr><td colSpan={14} className="p-6 text-center text-gray-500">Belum ada item yang ditambahkan.</td></tr>}
+              {form.items.length === 0 && <tr><td colSpan={15} className="p-6 text-center text-gray-500">Belum ada item yang ditambahkan.</td></tr>}
               {form.items.map((it, i) => {
                 const l = calc.lines[i];
                 return (
@@ -233,7 +258,7 @@ export default function KeluaranFormPage({ mode }) {
                     <td className="p-3">{TIPE_ITEM[it.tipe]}</td><td className="p-3">{it.nama}</td><td className="p-3">{it.kodeItem || "—"}</td>
                     <td className="p-3 text-right tabular-nums">{String(it.kuantitas).replace(".", ",")}</td><td className="p-3">{it.satuan || "—"}</td>
                     <td className="p-3 text-right tabular-nums">{rp(it.hargaSatuan)}</td><td className="p-3 text-right tabular-nums">{rp(l.totalHarga)}</td>
-                    <td className="p-3 text-right tabular-nums">{rp(l.diskon)}</td><td className="p-3 text-right tabular-nums">{rp(l.dpp)}</td>
+                    <td className="p-3 text-right tabular-nums">{rp(l.diskon)}</td><td className="p-3 text-right tabular-nums">{rp(l.dpp)}</td><td className="p-3 text-right tabular-nums">{rp(l.dppNilaiLain)}</td>
                     <td className="p-3 text-right">{l.available ? `${l.tarifPpn}%` : "—"}</td><td className="p-3 text-right tabular-nums">{rp(l.ppn)}</td><td className="p-3 text-right tabular-nums">{rp(l.ppnbm)}</td>
                     {!readOnly && (
                       <td className="p-3 whitespace-nowrap">
@@ -246,7 +271,7 @@ export default function KeluaranFormPage({ mode }) {
               })}
             </tbody>
             {form.items.length > 0 && (
-              <tfoot><tr className="font-medium bg-gray-50"><td className="p-3 text-right" colSpan={readOnly ? 6 : 7}>Total</td><td className="p-3 text-right tabular-nums">{rp(calc.totalHarga)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalDiskon)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalDpp)}</td><td /><td className="p-3 text-right tabular-nums">{rp(calc.totalPpn)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalPpnbm)}</td>{!readOnly && <td />}</tr></tfoot>
+              <tfoot><tr className="font-medium bg-gray-50"><td className="p-3 text-right" colSpan={readOnly ? 6 : 7}>Total</td><td className="p-3 text-right tabular-nums">{rp(calc.totalHarga)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalDiskon)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalDpp)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalDppNilaiLain)}</td><td /><td className="p-3 text-right tabular-nums">{rp(calc.totalPpn)}</td><td className="p-3 text-right tabular-nums">{rp(calc.totalPpnbm)}</td>{!readOnly && <td />}</tr></tfoot>
             )}
           </table>
         </div>
@@ -266,17 +291,21 @@ export default function KeluaranFormPage({ mode }) {
       </FormSection>
 
       <div className="flex flex-wrap gap-2 mt-2">
-        {!readOnly && <button type="button" className={BTN_OUTLINE} disabled={Boolean(saving)} onClick={() => run("draft")}>{saving === "draft" ? "Menyimpan…" : "Simpan Konsep"}</button>}
-        {!readOnly && <button type="button" className={BTN_PRIMARY} disabled={Boolean(saving)} onClick={() => { const er = validateSubmit(form, ctx); setErrors(er); if (Object.keys(er).length) { toast.error("Periksa kembali isian yang wajib/valid."); return; } setConfirm({ type: "submit" }); }}>Submit Simulasi</button>}
+        {!readOnly && isApproved && !amend && <button type="button" className={BTN_PRIMARY} disabled={Boolean(saving)} onClick={() => run("update")}>{saving === "update" ? "Menyimpan…" : "Simpan Perubahan"}</button>}
+        {!readOnly && !isApproved && !amend && <button type="button" className={BTN_OUTLINE} disabled={Boolean(saving)} onClick={() => run("draft")}>{saving === "draft" ? "Menyimpan…" : "Simpan Konsep"}</button>}
+        {!readOnly && (amend || !isApproved) && <button type="button" className={BTN_PRIMARY} disabled={Boolean(saving)} onClick={() => { const er = validateSubmit(form, ctx); const o = docOrig.current; if (amend && o && (period.masaPajak !== o.masaPajak || period.tahunPajak !== o.tahunPajak)) er.tanggalFaktur = "Tanggal Faktur harus tetap berada pada Masa Pajak semula."; setErrors(er); if (Object.keys(er).length) { toast.error("Periksa kembali isian yang wajib/valid."); return; } setConfirm({ type: "submit" }); }}>{amend ? "Submit Amend" : "Submit"}</button>}
         <Link to={KELUARAN_ROUTES.list} className={BTN_TOOL}>{readOnly ? "Kembali ke daftar" : "Batal"}</Link>
       </div>
 
       <KeluaranItemModal open={modal.open} item={modal.item} editing={modal.editing} rule={rule} only={only} onSave={saveItem} onClose={() => setModal({ open: false, item: null, editing: false })} />
 
-      <ConfirmDialog open={confirm?.type === "submit"} tone="primary" title="Submit Simulasi" confirmLabel={saving === "submit" ? "Memproses…" : "Ya, Submit Simulasi"} onConfirm={() => run("submit")} onClose={() => setConfirm(null)}>
-        <p>Ringkasan: {form.items.length} item · Total DPP Rp {rp(calc.totalDpp)} · Total PPN Rp {rp(calc.totalPpn)} · Total PPnBM Rp {rp(calc.totalPpnbm)}.</p>
-        <p className="text-amber-800">Ini hanya <b>simulasi</b>. Faktur tidak dikirim ke DJP/Coretax, tidak memakai sertifikat elektronik, dan nomornya bukan NSFP resmi.</p>
-      </ConfirmDialog>
+      {variant === "masukan" ? (
+        <ConfirmDialog open={confirm?.type === "submit"} tone="primary" title="Konfirmasi Submit Faktur" confirmLabel="Ya, Submit" onConfirm={() => run("submit")} onClose={() => setConfirm(null)}>
+          <p>Faktur pajak masukan akan di-submit dan statusnya menjadi <b>Approved</b>. Lanjutkan?</p>
+        </ConfirmDialog>
+      ) : (
+        <SimulasiTandaTanganDialog open={confirm?.type === "submit"} count={1} onConfirm={(signer) => run("submit", signer)} onClose={() => setConfirm(null)} />
+      )}
       <ConfirmDialog open={confirm?.type === "kode"} tone="primary" title="Ganti Kode Transaksi" confirmLabel="Ya, ganti" onConfirm={() => { setForm((f) => changeKode(f, confirm.kode)); setConfirm(null); }} onClose={() => setConfirm(null)}>
         <p>Isian khusus kode transaksi lama akan dikosongkan dan perhitungan dihitung ulang. Lanjutkan?</p>
       </ConfirmDialog>
